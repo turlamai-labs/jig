@@ -22,6 +22,24 @@ end of the file: `.grid2` (two-column action forms), `.stack` (vertical
 form layout), `.json` (raw operation answer), `.panel.sidebar` (tool
 table column).
 
+## Workbench (2026-12-24, multi-toolchain)
+
+Measured on a 150 % display at 1440×900 (CSS viewport ≈ 945 px):
+
+| Gate | Result |
+| --- | --- |
+| page-loaded, url | pass |
+| tools-discovered (7 vendors; found here: CCS 21.0, IAR 9.70.2, J-Link) | pass |
+| ccs-status, iar-status, keil-status | pass |
+| log-tail (5 lines of the IDE log) | pass |
+| err-arg / err-path (bad call, missing file never reaches a tool) | pass |
+| capture | pass |
+
+Layout: tool cards in the left column select the toolchain; the action
+forms below it are shared, fields that belong to one toolchain carry
+`data-for` and are hidden for the others. At this viewport the action
+rows stack (`.rows` collapses under 400 px per column).
+
 ## First-slice window (2026-12-24)
 
 Measured on a 150 % display at 1440×900 (CSS viewport ≈ 945 px):

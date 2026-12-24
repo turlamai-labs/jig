@@ -6,6 +6,24 @@ semver.
 
 ## [Unreleased]
 
+### Added
+
+- **IAR adapter** (`shared/engine/iar.rkt`): `iar_status`, `iar_build`
+  (`iarbuild -make|-build -log all`, error/warning counts and the
+  diagnostic lines, full log saved), `iar_flash` (the project's batch
+  debug settings prepared with `iarbuild -cspybat_cmds`, downloaded by
+  `cspybat --download_only` with the project's own probe and flash loader
+  settings) and `iar_read_memory` (a short batch session running a Jig
+  macro that prints the words). A missing build output is reported as
+  such before cspybat runs.
+- **Keil adapter** (`shared/engine/keil.rkt`): `keil_status`,
+  `keil_targets`, `keil_build` (`UV4.exe -b|-r -j0 -o log`, exit codes
+  as the µVision guide states them) and `keil_flash` (`UV4.exe -f`).
+- **Workbench**: one panel for every toolchain — pick a tool on the
+  left, see what it reports, build/flash/attach from the same forms;
+  results show a one-line verdict, the lines that explain it and the raw
+  answer on request. Project files are remembered per toolchain.
+
 ## [0.1.0] - 2026-12-24
 
 ### Added

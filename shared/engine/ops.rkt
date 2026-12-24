@@ -19,7 +19,9 @@
          "../i18n/en.rkt"
          "ccs.rkt"
          "discover.rkt"
-         "errors.rkt")
+         "errors.rkt"
+         "iar.rkt"
+         "keil.rkt")
 
 (provide jig-operations)
 
@@ -68,7 +70,8 @@
 
 (define error-codes
   '("err-arg" "err-path-missing" "err-ccs-missing" "err-ccs-service" "err-ccs-timeout"
-    "err-ccs-session" "err-ccs-target" "err-ccs-launch" "err-internal"))
+    "err-ccs-session" "err-ccs-target" "err-ccs-launch" "err-internal"
+    "err-iar-missing" "err-iar-settings" "err-iar-no-image" "err-iar-target" "err-keil-missing" "err-keil-target"))
 
 ;; ---- helpers -------------------------------------------------------------------
 
@@ -140,6 +143,58 @@
 (define (handler/ccs-terminate input)
   (run (lambda () (ccs-terminate (hash-ref input "sessionId")))))
 
+;; ---- IAR ------------------------------------------------------------------------
+
+(define (mode-symbol text default)
+  (if (and (string? text) (string-ci=? text "build")) 'build default))
+
+(define (handler/iar-status input)
+  (run (lambda () (iar-status))))
+
+(define (handler/iar-build input)
+  (run (lambda ()
+         (iar-build (hash-ref input "project")
+                   (opt input "configuration" "Debug")
+                   (mode-symbol (opt input "mode" #f) 'make)))))
+
+(define (handler/iar-flash input)
+  (run (lambda ()
+         (define r (iar-flash (hash-ref input "project")
+                              (opt input "configuration" "Debug")
+                              (opt input "image" #f)))
+         (unless (hash-ref r 'ok?)
+           (raise-jig-error 'err-iar-target (hash "exit" (hash-ref r 'exit) "output" (hash-ref r 'output))))
+         r)))
+
+(define (handler/iar-read-memory input)
+  (run (lambda ()
+         (iar-read-memory (hash-ref input "project")
+                          (opt input "configuration" "Debug")
+                          (hash-ref input "address")
+                          (opt input "bytes" 64)
+                          (opt input "image" #f)))))
+
+;; ---- Keil -----------------------------------------------------------------------
+
+(define (handler/keil-status input)
+  (run (lambda () (keil-status))))
+
+(define (handler/keil-targets input)
+  (run (lambda () (hash 'targets (keil-targets (hash-ref input "project"))))))
+
+(define (handler/keil-build input)
+  (run (lambda ()
+         (keil-build (hash-ref input "project")
+                     (opt input "target" #f)
+                     (mode-symbol (opt input "mode" #f) 'build)))))
+
+(define (handler/keil-flash input)
+  (run (lambda ()
+         (define r (keil-flash (hash-ref input "project") (opt input "target" #f)))
+         (unless (hash-ref r 'ok?)
+           (raise-jig-error 'err-keil-target (hash "exit" (hash-ref r 'exit) "output" (hash-ref r 'output))))
+         r)))
+
 ;; ---- operation table ------------------------------------------------------------
 
 (define (op name parameters description permission handler)
@@ -195,5 +250,40 @@
         'write handler/ccs-disconnect)
     (op 'ccs_terminate (list (schema-parameter 'sessionId String))
         "End a debug session and release the debug probe."
-        'write handler/ccs-terminate))
+        'write handler/ccs-terminate)
+    (op 'iar_status '()
+        "State of IAR Embedded Workbench on this computer: install root, whether the headless build utility (iarbuild) and the batch debugger (cspybat) exist."
+        'read handler/iar-status)
+    (op 'iar_build (list (schema-parameter 'project String)
+                         (option 'configuration String)
+                         (option 'mode String))
+        "Build an IAR project (.ewp) without opening the IDE, through iarbuild: configuration is the project's configuration name (Debug by default); mode is \"make\" (incremental, default) or \"build\" (rebuild). The full output is saved as a log file; the answer carries error and warning counts and the diagnostic lines."
+        'write handler/iar-build)
+    (op 'iar_flash (list (schema-parameter 'project String)
+                         (option 'configuration String)
+                         (option 'image String))
+        "Download the image of an IAR project (.ewp) to the target with C-SPY in batch mode, using the project's own debug settings (probe, interface, flash loader) - no IDE needed. configuration defaults to Debug; image overrides the project's output file (.out)."
+        'write handler/iar-flash)
+    (op 'iar_read_memory (list (schema-parameter 'project String)
+                                (option 'configuration String)
+                                (schema-parameter 'address String)
+                                (option 'bytes Int64)
+                                (option 'image String))
+        "Read target memory through a short C-SPY batch session of an IAR project: address as text (0x20000000), byte count (64 by default, rounded to words). The session ends by itself."
+        'read handler/iar-read-memory)
+    (op 'keil_status '()
+        "State of Keil µVision on this computer: install root and whether UV4.exe exists. µVision exists on Windows only."
+        'read handler/keil-status)
+    (op 'keil_targets (list (schema-parameter 'project String))
+        "List the target names of a Keil project (.uvprojx/.uvproj), in project order; keil_build and keil_flash take them as target."
+        'read handler/keil-targets)
+    (op 'keil_build (list (schema-parameter 'project String)
+                          (option 'target String)
+                          (option 'mode String))
+        "Build a Keil project (.uvprojx) without showing the IDE, through UV4.exe: target is a target name (the project's current target by default); mode is \"build\" (default) or \"rebuild\". Warnings do not fail the build; errors do. The build log is saved; the answer lists the problem lines."
+        'write handler/keil-build)
+    (op 'keil_flash (list (schema-parameter 'project String)
+                          (option 'target String))
+        "Download the image of a Keil project to flash with UV4.exe, using the project's debug settings (debug adapter, flash algorithm) - no IDE needed."
+        'write handler/keil-flash))
    (make-app-schema "jig" 1 #:records '())))

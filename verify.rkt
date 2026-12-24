@@ -104,6 +104,17 @@
                           (and (hash-has-key? tail 'lines) (list? (hash-ref tail 'lines))))))
              (trace "[verify] gate4 log-tail=~a (log=~a)" log-tail-ok? log-path)
 
+             ;; Gate 6: the IAR and Keil states answer the facts the
+             ;; toolchain panel shows (installed parts, independent of
+             ;; whether the tool is on this machine).
+             (define iar-ok?
+               (let ([st (op-result "iar_status" (hash))])
+                 (and (hash-has-key? st 'headless-build) (hash-has-key? st 'batch-debug))))
+             (define keil-ok?
+               (let ([st (op-result "keil_status" (hash))])
+                 (and (hash-has-key? st 'headless-build) (hash-has-key? st 'flash))))
+             (trace "[verify] gate6 iar-status=~a keil-status=~a" iar-ok? keil-ok?)
+
              ;; Gate 5: a bad call answers a stable error code and never
              ;; reaches the vendor tool (no flash with missing files).
              (set! arg-ok? (equal? (op-error-code "no_such_op" (hash)) "err-arg"))
@@ -127,6 +138,8 @@
                          (cons 'tools-discovered tools-ok?)
                          (cons 'ccs-status ccs-ok?)
                          (cons 'log-tail log-tail-ok?)
+                         (cons 'iar-status iar-ok?)
+                         (cons 'keil-status keil-ok?)
                          (cons 'err-arg arg-ok?)
                          (cons 'err-path path-ok?)
                          (cons 'capture (shot-ok? shot))

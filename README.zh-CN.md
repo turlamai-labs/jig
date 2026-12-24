@@ -1,21 +1,21 @@
 # Jig
 
-用一套操作完成编译、烧录、连接和查看目标板——用的是你已经装好的厂商工具，先接 Code Composer Studio，再接 IAR、Keil MDK 和探针工具。Jig 架在厂商自己的调试服务之上；它不是 Agent、不是调试器，也不做 ECU 刷写。
+用一套操作完成编译、烧录、连接和查看目标板——用的是你已经装好的厂商工具：目前支持 Code Composer Studio、IAR Embedded Workbench 和 Keil MDK，探针工具随后。Jig 架在厂商自己的调试服务之上；它不是 Agent、不是调试器，也不做 ECU 刷写。
 
 [English](README.md)
 
 ## 为什么做 Jig
 
-让 AI Agent 去点厂商 IDE 的界面，基本都会卡住：点击路径不透明，错误埋在 IDE 日志里，什么都没法复现。Jig 给 Agent（也给人）一张统一的操作表——`ccs_build`、`ccs_flash`、`ccs_debug_launch`、`ccs_read_memory` 等——按 IDE 自己的方式调用厂商工具链，失败时返回真实原因：是这次操作期间 IDE 写下的日志行，而不是一句“超时”。
+让 AI Agent 去点厂商 IDE 的界面，基本都会卡住：点击路径不透明，错误埋在 IDE 日志里，什么都没法复现。Jig 给 Agent（也给人）一张统一的操作表——`ccs_build`、`ccs_flash`、`ccs_debug_launch`、`ccs_read_memory`、`iar_build`、`iar_flash`、`keil_build`、`keil_flash` 等——按 IDE 自己的方式调用厂商工具链，失败时返回真实原因：厂商自己的输出和这次操作期间 IDE 写下的日志行，而不是一句“超时”。
 
 - **Agent 原生。** 每个操作都能无界面地从命令行调用，也以 MCP（stdio）服务的形式提供；两者和桌面应用共用同一张操作表（`shared/engine/ops.rkt`）。
-- **厂商中立。** 工具表写明每个工具链在哪些系统上有版本、本机是否已安装；CCS 是第一个适配器，之后是 IAR 和 Keil（见 `docs/PRODUCT.md`）。
+- **厂商中立。** 工具表写明每个工具链在哪些系统上有版本、本机是否已安装；CCS、IAR、Keil 已有适配器（见 `docs/TOOLCHAIN-HOSTS.md` 和 `docs/PRODUCT.md`）。
 - **证据优先于猜测。** 失败时带着厂商自己的输出。
 - **本地优先。** 数据不出机器，不需要账号，没有云端。
 
 ## 当前状态
 
-第一个切片：Code Composer Studio（工具发现、无界面编译、经 UniFlash `dslite` 烧录、经 IDE 的 MCP 服务做调试会话与读内存）。声明支持 macOS、Windows、Linux 三个桌面平台；Agent 入口在有 Racket 和厂商工具的任何系统上都能运行。正式工作台正在设计中；当前窗口如实展示已有能力。
+三个适配器：Code Composer Studio（工具发现、无界面编译、经 UniFlash `dslite` 烧录、经 IDE 的 MCP 服务做调试会话与读内存）、IAR Embedded Workbench（`iarbuild` 编译，`cspybat` 按工程自己的调试设置下载和读内存）、Keil MDK（`UV4.exe` 编译、重编、下载、目标列表）。桌面工作台三者通用。声明支持 macOS、Windows、Linux 三个桌面平台；Agent 入口在有 Racket 和厂商工具的任何系统上都能运行（µVision 只有 Windows 版）。
 
 ## 安装
 
@@ -50,9 +50,15 @@ racket app/cli.rkt ccs_debug_launch workspace=/path/workspace ccxml=/path/target
 racket app/cli.rkt ccs_sessions
 racket app/cli.rkt ccs_read_memory sessionId=1 coreId=0 address=0x60080000 bytes=64
 racket app/cli.rkt ccs_log_tail lines=80
+racket app/cli.rkt iar_build project=/path/to/demo.ewp configuration=Debug
+racket app/cli.rkt iar_flash project=/path/to/demo.ewp configuration=Debug
+racket app/cli.rkt iar_read_memory project=/path/to/demo.ewp address=0x20000000 bytes=64
+racket app/cli.rkt keil_targets project=/path/to/demo.uvprojx
+racket app/cli.rkt keil_build project=/path/to/demo.uvprojx target=Flash
+racket app/cli.rkt keil_flash project=/path/to/demo.uvprojx target=Flash
 ```
 
-编译和烧录不需要 IDE 在运行。调试会话需要 Code Composer Studio 已打开对应工作区，并且启用过一次它的 AI 助手集成（Help > Get Started with AI）；`ccs_status` 会报告该服务是否在运行、端口是多少。启动会话失败时，错误的 detail 里带着这次尝试期间 IDE 写下的日志行。
+编译和烧录不需要 IDE 在运行。IAR 的下载和读内存先用 `iarbuild -cspybat_cmds` 生成工程的批处理调试配置，再用 `cspybat` 按它运行（探针、接口和 flash loader 都来自工程的 `.ewd`）；镜像文件必须先存在——先 `iar_build`，或者传入 `image=`。Keil 以隐藏窗口方式运行 `UV4.exe`；有警告不算失败，有错误才算。调试会话需要 Code Composer Studio 已打开对应工作区，并且启用过一次它的 AI 助手集成（Help > Get Started with AI）；`ccs_status` 会报告该服务是否在运行、端口是多少。启动会话失败时，错误的 detail 里带着这次尝试期间 IDE 写下的日志行。
 
 MCP 客户端通过 stdio 连接 `racket app/mcp.rkt`；它的工具由同一张操作表生成，不会和命令行不一致：
 

@@ -30,7 +30,10 @@
 (check-equal? (operation-table-names jig-operations)
               '("ccs_build" "ccs_connect" "ccs_cores" "ccs_debug_launch" "ccs_disconnect"
                 "ccs_flash" "ccs_log_tail" "ccs_read_memory" "ccs_sessions" "ccs_state"
-                "ccs_status" "ccs_terminate" "tools_list"))
+                "ccs_status" "ccs_terminate"
+                "iar_build" "iar_flash" "iar_read_memory" "iar_status"
+                "keil_build" "keil_flash" "keil_status" "keil_targets"
+                "tools_list"))
 
 ;; Every operation is described and declares its permission.
 (for ([name (in-list (operation-table-names jig-operations))])
@@ -66,6 +69,21 @@
               "invalid-args")
 (check-equal? (error-code "nope" (hash)) "unknown-operation")
 
+;; IAR and Keil follow the same rule: a path that does not exist is
+;; reported before any vendor tool runs (or the tool itself is missing).
+(define (iar-or-keil-error? name input)
+  (check-not-false (member (error-code name input)
+                          '("err-path-missing" "err-iar-missing" "err-keil-missing"))
+                   name))
+
+(iar-or-keil-error? "iar_build" (hash "project" "Z:/no/such/project.ewp"))
+(iar-or-keil-error? "iar_flash" (hash "project" "Z:/no/such/project.ewp"))
+(iar-or-keil-error? "keil_build" (hash "project" "Z:/no/such/project.uvprojx"))
+(check-equal? (error-code "keil_targets" (hash "project" "Z:/no/such/project.uvprojx"))
+              "err-path-missing")
+(check-equal? (error-code "iar_build" (hash)) "invalid-args")
+(check-not-false (member (hash-ref (ok-value "iar_status" (hash)) "headless-build") '(#t #f)))
+
 ;; ---- CLI --------------------------------------------------------------------
 
 (require keel/cli)
@@ -91,7 +109,7 @@
 (define listing (cli "--help"))
 (check-equal? (car listing) 0)
 (check-equal? (hash-ref (cdr listing) 'program) "jig")
-(check-equal? (length (hash-ref (cdr listing) 'operations)) 13)
+(check-equal? (length (hash-ref (cdr listing) 'operations)) 21)
 
 ;; ---- MCP: the real server over pipes ---------------------------------------
 
@@ -132,7 +150,7 @@
 (send! (hasheq 'jsonrpc "2.0" 'method "notifications/initialized" 'params (hasheq)))
 
 (define listed (request "tools/list" (hasheq)))
-(check-equal? (length (hash-ref (hash-ref listed 'result) 'tools)) 13)
+(check-equal? (length (hash-ref (hash-ref listed 'result) 'tools)) 21)
 
 ;; The same answer the CLI gives: tools discovered on this computer.
 (define via-mcp (string->jsexpr (result-text (request "tools/call"

@@ -1,9 +1,10 @@
 # Jig
 
 One operation set to build, flash, attach to and inspect a target through
-the vendor tools you already have — Code Composer Studio first, then IAR,
-Keil MDK and the probe tools. Jig sits on top of the vendors' own debug
-services; it is not an agent, not a debugger and not an ECU flasher.
+the vendor tools you already have — Code Composer Studio, IAR Embedded
+Workbench and Keil MDK today, probe tools next. Jig sits on top of the
+vendors' own debug services; it is not an agent, not a debugger and not
+an ECU flasher.
 
 ## Why Jig?
 
@@ -11,26 +12,30 @@ An AI agent that has to drive a vendor IDE through the GUI gets stuck:
 the click paths are opaque, the errors are buried in the IDE log and
 nothing is reproducible. Jig gives agents (and people) one table of
 operations — `ccs_build`, `ccs_flash`, `ccs_debug_launch`,
-`ccs_read_memory`, … — that calls the vendor toolchain the way the IDE
-does, and returns the real reason when something fails: the IDE log
-lines written during the attempt, not a timeout.
+`ccs_read_memory`, `iar_build`, `iar_flash`, `keil_build`, `keil_flash`,
+… — that calls the vendor toolchain the way the IDE does, and returns
+the real reason when something fails: the vendor's own output and the
+IDE log lines written during the attempt, not a timeout.
 
 - **Agent-native.** Every operation is available headless from the
   command line and as an MCP server over stdio, generated from the same
   operation table (`shared/engine/ops.rkt`) the desktop app uses.
 - **Vendor-neutral.** The tool table says which toolchains exist on which
-  systems and whether each one is installed here; CCS is the first
-  adapter, IAR and Keil follow (see `docs/PRODUCT.md`).
+  systems and whether each one is installed here; CCS, IAR and Keil have
+  adapters today (see `docs/TOOLCHAIN-HOSTS.md` and `docs/PRODUCT.md`).
 - **Evidence over guesses.** Failures carry the vendor's own output.
 - **Local by design.** Nothing leaves the machine; no account, no cloud.
 
 ## Status
 
-First slice: Code Composer Studio (tools, headless build, flash through
+Three adapters: Code Composer Studio (tools, headless build, flash through
 UniFlash's `dslite`, debug sessions through the IDE's MCP service, memory
-reads). macOS, Windows and Linux desktops are declared; the agent entry
-points run wherever Racket and the vendor tools run. The formal workbench
-is being designed; the current window is the honest face of what exists.
+reads), IAR Embedded Workbench (`iarbuild` builds, `cspybat` downloads
+and memory reads with the project's own debug settings) and Keil MDK
+(`UV4.exe` build, rebuild, download, target list). The desktop workbench
+drives all three. macOS, Windows and Linux desktops are declared; the
+agent entry points run wherever Racket and the vendor tools run (µVision
+exists on Windows only).
 
 ## Install
 
@@ -78,9 +83,20 @@ racket app/cli.rkt ccs_debug_launch workspace=/path/workspace ccxml=/path/target
 racket app/cli.rkt ccs_sessions
 racket app/cli.rkt ccs_read_memory sessionId=1 coreId=0 address=0x60080000 bytes=64
 racket app/cli.rkt ccs_log_tail lines=80
+racket app/cli.rkt iar_build project=/path/to/demo.ewp configuration=Debug
+racket app/cli.rkt iar_flash project=/path/to/demo.ewp configuration=Debug
+racket app/cli.rkt iar_read_memory project=/path/to/demo.ewp address=0x20000000 bytes=64
+racket app/cli.rkt keil_targets project=/path/to/demo.uvprojx
+racket app/cli.rkt keil_build project=/path/to/demo.uvprojx target=Flash
+racket app/cli.rkt keil_flash project=/path/to/demo.uvprojx target=Flash
 ```
 
-Build and flash need no IDE running. Debug sessions need Code Composer
+Build and flash need no IDE running. IAR downloads and memory reads
+prepare the project's batch debug settings with `iarbuild
+-cspybat_cmds` and run `cspybat` with them (probe, interface and flash
+loader come from the project's `.ewd`); the image must exist first —
+`iar_build` it or pass `image=`. Keil runs `UV4.exe` hidden; warnings
+do not fail a build, errors do. Debug sessions need Code Composer
 Studio open on the workspace with its AI assistant integration enabled
 once (Help > Get Started with AI); `ccs_status` says whether that service
 is up and on which port. When a launch does not start, the error's detail

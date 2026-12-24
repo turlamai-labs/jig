@@ -1,10 +1,10 @@
 'use strict';
 
-// Jig workbench — the first slice. Everything shown comes from the
-// operation table through the engine routes: tools found on this
-// computer, the state of Code Composer Studio, and the result of
-// whichever operation was run. The formal workbench is designed in
-// design/; this page is the honest face of what exists.
+// Jig workbench. Everything shown comes from the operation table through
+// the engine routes: the toolchains found on this computer, the state
+// of the selected one, and the result of whichever operation was run.
+// The toolchains share one panel; fields that belong to one of them carry
+// data-for="<tool> [<tool>...]" and are shown only for those.
 
 // ---- i18n --------------------------------------------------------------
 var lang = ((navigator.language || 'en').toLowerCase().indexOf('zh') === 0)
@@ -19,6 +19,12 @@ function fmt(key) {
   return s;
 }
 
+// ---- state -----------------------------------------------------------------
+var TOOLS = [];          // tools_list answer
+var OPS = [];            // operation table
+var active = null;       // selected toolchain name
+var projectPaths = {};   // remembered project files per toolchain
+
 // ---- dom ----------------------------------------------------------------
 var $ = function (id) { return document.getElementById(id); };
 
@@ -26,6 +32,15 @@ function setStatus(text, isError) {
   var el = $('statusLine');
   el.textContent = text || '';
   el.className = 'status' + (isError ? ' err' : '');
+}
+
+function remember(tool) {
+  try { projectPaths = JSON.parse(localStorage.getItem('jig-projects') || '{}') || {}; } catch (e) { projectPaths = {}; }
+  return projectPaths[tool] || '';
+}
+function rememberSet(tool, value) {
+  projectPaths[tool] = value;
+  try { localStorage.setItem('jig-projects', JSON.stringify(projectPaths)); } catch (e) { /* no storage */ }
 }
 
 function api(name, args) {
@@ -36,17 +51,16 @@ function api(name, args) {
   });
 }
 
-// Run one operation and show the raw answer. Errors show their code,
-// message and detail exactly as the agent faces receive them.
+// Run one operation, render its answer, and answer the value.
 function runOp(name, params) {
   setStatus(t('status-working'));
-  $('resultPre').textContent = '';
   $('opSel').value = name;
+  $('resultPre').textContent = '';
   return api('op', { name: name, params: params || {} }).then(function (r) {
     $('resultPre').textContent = JSON.stringify(r, null, 2);
-    if (r.ok) { setStatus(name); return r.result; }
-    var msg = r.code + ': ' + (r.message || '') + (r.detail ? ' — ' + JSON.stringify(r.detail) : '');
-    setStatus(msg, true);
+    if (r.ok) { renderValue(name, r.result); setStatus(name + ' ok'); return r.result; }
+    renderError(name, r);
+    setStatus(r.code + ': ' + (r.message || ''), true);
     throw r;
   }).catch(function (e) {
     if (e && e.code) return;              // already shown
@@ -58,94 +72,373 @@ function runOp(name, params) {
 // ---- static text -----------------------------------------------------------
 function applyStaticText() {
   document.title = t('app-name');
+  document.documentElement.lang = lang === 'zh' ? 'zh' : 'en';
   $('brand').textContent = t('app-name');
   $('tagline').textContent = t('tagline');
   $('refreshBtn').textContent = t('action-refresh');
   $('aboutBtn').textContent = t('action-about');
   $('toolsHead').textContent = t('section-tools');
-  $('toolsNote').textContent = t('note-tools');
-  $('lblTool').textContent = t('label-kind');
-  $('lblState').textContent = t('label-found');
-  $('lblPlatform').textContent = t('label-platforms');
-  $('ccsHead').textContent = t('section-ccs');
-  $('lblBuild').textContent = t('label-ccs-headless-build') + ':';
-  $('lblFlash').textContent = t('label-ccs-flash') + ':';
-  $('lblLog').textContent = t('label-log') + ':';
-  $('actionsHead').textContent = t('section-actions');
-  $('buildBtn').textContent = t('action-build');
-  $('lblProject').textContent = t('label-project');
+  $('lblProject').textContent = t('label-project-file');
   $('lblConfig').textContent = t('label-configuration');
+  $('lblMode').textContent = t('label-mode');
+  $('optMake').textContent = t('mode-make');
+  $('optBuild').textContent = t('mode-build');
+  $('buildBtn').textContent = t('action-build');
+  $('rebuildBtn').textContent = t('action-rebuild');
+  $('targetsBtn').textContent = t('action-list-targets');
   $('flashBtn').textContent = t('action-flash');
   $('lblCcxml').textContent = t('label-ccxml');
-  $('lblImage').textContent = t('label-image');
-  $('debugBtn').textContent = t('action-debug');
+  $('lblImage').textContent = t('label-image-optional');
   $('lblWorkspace').textContent = t('label-workspace');
   $('lblDebugCcxml').textContent = t('label-ccxml');
   $('lblDebugName').textContent = t('label-configuration-name');
-  $('sessionsBtn').textContent = t('section-sessions');
+  $('debugBtn').textContent = t('action-debug');
+  $('sessionsBtn').textContent = t('action-sessions');
   $('logBtn').textContent = t('action-log-tail');
+  $('lblSession').textContent = t('label-session');
+  $('lblCore').textContent = t('label-core');
+  $('connectBtn').textContent = t('action-connect');
+  $('memBtn').textContent = t('action-read-memory');
+  $('lblAddress').textContent = t('label-address');
+  $('lblBytes').textContent = t('label-bytes');
+  $('memNote').textContent = t('note-ccs-memory');
+  $('actionsHead').textContent = t('section-actions');
   $('resultHead').textContent = t('section-result');
+  $('lblRaw').textContent = t('label-raw');
+  $('lblMemAddress').textContent = t('label-address');
+  $('lblMemValue').textContent = t('label-value');
   $('aboutTitle').textContent = t('app-name');
   $('aboutCheckBtn').textContent = t('action-check-updates');
   $('aboutDownloadBtn').textContent = t('action-download-update');
   $('aboutCloseBtn').textContent = t('action-close');
 }
 
-// ---- tools ------------------------------------------------------------------
+// ---- toolchains ---------------------------------------------------------------
 var platformNames = { windows: 'Windows', macos: 'macOS', linux: 'Linux' };
 
-function renderTools(tools) {
-  var body = $('toolsBody');
-  body.textContent = '';
-  tools.forEach(function (tool) {
-    var tr = document.createElement('tr');
-    function cell(cls, text) {
-      var td = document.createElement('td');
-      if (cls) td.className = cls;
-      td.textContent = text;
-      tr.appendChild(td);
-      return td;
-    }
-    cell('name', tool.name);
-    cell('', tool.kind === 'ide' ? t('kind-ide') : tool.kind === 'toolchain' ? t('kind-toolchain') : t('kind-probe'));
-    var state = cell('', tool.path ? t('label-found') : t('label-not-found'));
-    state.className = tool.path ? 'ok' : 'muted';
-    cell('', (tool.platforms || []).map(function (p) { return platformNames[p] || p; }).join(', '));
-    tr.title = tool.note;
-    tr.addEventListener('click', function () {
-      $('toolDetail').textContent =
-        tool.vendor + ' ' + tool.name + (tool.version ? ' ' + tool.version : '') +
-        (tool.path ? '\n' + t('label-toolpath') + ': ' + tool.path : '') +
-        '\n' + tool.note;
-    });
-    body.appendChild(tr);
+function tool(name) {
+  return TOOLS.filter(function (x) { return x.name === name; })[0] || null;
+}
+
+function renderTools() {
+  var list = $('toolList');
+  list.textContent = '';
+  TOOLS.forEach(function (tl) {
+    var card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'tool-card' + (tl.path ? '' : ' missing') + (tl.name === active ? ' active' : '');
+    card.setAttribute('role', 'option');
+    card.setAttribute('aria-selected', tl.name === active ? 'true' : 'false');
+    var vendor = document.createElement('span');
+    vendor.className = 'vendor';
+    vendor.textContent = tl.vendor;
+    var title = document.createElement('span');
+    title.className = 'title';
+    title.textContent = tl.name + (tl.version ? ' ' + tl.version : '');
+    var state = document.createElement('span');
+    state.className = 'state ' + (tl.path ? 'ok' : 'muted');
+    state.textContent = tl.path ? t('label-found') : t('label-not-found');
+    card.appendChild(vendor);
+    card.appendChild(title);
+    card.appendChild(state);
+    card.title = tl.note + '\n' + t('label-platforms') + ': ' +
+      (tl.platforms || []).map(function (p) { return platformNames[p] || p; }).join(', ');
+    card.addEventListener('click', function () { selectTool(tl.name); });
+    list.appendChild(card);
   });
 }
 
-function loadTools() {
-  return runOp('tools_list').then(renderTools);
+// Status metrics of the selected toolchain: what is installed and what
+// the tool reports right now.
+function statusOp(name) {
+  return { ccs: 'ccs_status', iar: 'iar_status', keil: 'keil_status' }[name] || null;
 }
 
-// ---- CCS -----------------------------------------------------------------------
-function renderStatus(st) {
-  $('mBuild').textContent = st['headless-build'] ? t('label-found') : t('label-not-found');
-  $('mFlash').textContent = st.flash ? t('label-found') : t('label-not-found');
-  $('mLog').textContent = st.log || '—';
-  var up = st['service-running?'];
-  $('ccsBadge').textContent = up ? fmt('phrase-service-up', st.port) : t('phrase-service-down');
-  $('ccsBadge').className = 'badge ' + (up ? 'ok' : 'warn');
-  $('serviceChip').textContent = up ? 'CCS : ' + st.port : '';
-  $('serviceChip').className = 'transport ' + (up ? 'ok' : '');
-  $('serviceNote').textContent = st.root ? '' : t('phrase-not-installed');
+function renderStatus(name, st) {
+  var metrics = $('toolMetrics');
+  metrics.textContent = '';
+  var badges = $('toolBadges');
+  badges.textContent = '';
+  var service = $('serviceChip');
+  function metric(label, ok, text) {
+    var div = document.createElement('div');
+    div.className = 'metric-item';
+    var k = document.createElement('span');
+    k.className = 'k';
+    k.textContent = label;
+    var v = document.createElement('b');
+    v.className = 'metric ' + (ok ? 'ok' : 'muted');
+    v.textContent = text || (ok ? t('label-found') : t('label-not-found'));
+    div.appendChild(k);
+    div.appendChild(v);
+    metrics.appendChild(div);
+  }
+  if (name === 'ccs') {
+    metric(t('label-headless-build'), st['headless-build']);
+    metric(t('label-flash-loader'), st.flash);
+    var up = st['service-running?'];
+    metric(t('label-ccs-service'), up, up ? fmt('phrase-service-up', st.port) : t('phrase-service-down'));
+    service.textContent = up ? 'CCS :' + st.port : '';
+    service.className = 'transport ' + (up ? 'ok' : '');
+    if (st.log) metric(t('label-log'), true, st.log);
+    $('toolNote').textContent = st.root ? '' : t('phrase-not-installed');
+  } else if (name === 'iar') {
+    metric(t('label-headless-build'), st['headless-build']);
+    metric(t('label-batch-debug'), st['batch-debug']);
+    service.textContent = '';
+    $('toolNote').textContent = st.root ? t('note-iar-batch') : t('phrase-missing-tool').replace('~a', 'IAR');
+  } else if (name === 'keil') {
+    metric('UV4.exe', st['headless-build']);
+    service.textContent = '';
+    $('toolNote').textContent = st.root ? t('note-keil-windows') : t('phrase-missing-tool').replace('~a', 'µVision');
+  } else {
+    var tl = tool(name);
+    $('toolNote').textContent = tl ? tl.note : '';
+    service.textContent = '';
+  }
+  if (st.root) metric(t('label-toolpath'), true, st.root);
 }
 
 function loadStatus() {
-  return runOp('ccs_status').then(renderStatus);
+  var op = statusOp(active);
+  return op ? api('op', { name: op, params: {} }).then(function (r) {
+    $('resultPre').textContent = JSON.stringify(r, null, 2);
+    renderStatus(active, r.result);
+  }) : Promise.resolve(renderStatus(active, {}));
+}
+
+// Show the fields of the selected toolchain, load its status, and recall
+// its project file. Toolchains without an adapter on this host show a
+// note instead of actions.
+function selectTool(name) {
+  active = name;
+  var tl = tool(name);
+  var known = !!statusOp(name);
+  Array.prototype.forEach.call(document.querySelectorAll('[data-for]'), function (el) {
+    var forTools = (el.getAttribute('data-for') || '').split(/\s+/);
+    el.style.display = (!known || forTools.indexOf(name) >= 0) ? '' : 'none';
+  });
+  var lblConfig = $('lblConfig');
+  lblConfig.textContent = name === 'keil' ? t('label-target') : t('label-configuration');
+  $('buildConfig').value = name === 'ccs' ? 'Release' : 'Debug';
+  $('buildProject').value = remember(name);
+  $('flashImage').value = '';
+  $('flashCcxml').value = remember(name + ':ccxml');
+  $('debugWorkspace').value = '';
+  var memoryKnown = name === 'ccs' || name === 'iar';
+  $('memoryForm').style.display = memoryKnown ? '' : 'none';
+  var hasAdapter = known && tl && tl.path;
+  $('buildForm').style.display = known ? '' : 'none';
+  $('flashForm').style.display = known ? '' : 'none';
+  ['buildBtn', 'rebuildBtn', 'targetsBtn', 'flashBtn', 'debugBtn', 'sessionsBtn', 'logBtn', 'connectBtn', 'memBtn']
+    .forEach(function (id) { $(id).disabled = !hasAdapter; });
+  $('toolTitle').textContent = tl ? (tl.vendor + ' ' + tl.name + (tl.version ? ' ' + tl.version : '')) : name;
+  renderTools();
+  $('toolDetail').textContent = tl ? tl.note : '';
+  return loadStatus().catch(function () { /* status says */ });
+}
+
+function loadTools() {
+  return api('op', { name: 'tools_list', params: {} }).then(function (r) {
+    TOOLS = r.result;
+    if (!active) {
+      var first = ['ccs', 'iar', 'keil'].filter(function (n) { return tool(n) && tool(n).path; })[0] || 'ccs';
+      active = first;
+    }
+    renderTools();
+    return selectTool(active);
+  });
+}
+
+// ---- actions -----------------------------------------------------------------------
+function currentProject() {
+  var value = $('buildProject').value.trim();
+  rememberSet(active, value);
+  return value;
+}
+
+function readFlashCcxml() { rememberSet(active + ':ccxml', $('flashCcxml').value.trim()); return $('flashCcxml').value.trim(); }
+
+function build(mode) {
+  var project = currentProject();
+  var config = $('buildConfig').value.trim() || (active === 'ccs' ? 'Release' : 'Debug');
+  if (active === 'ccs') return runOp('ccs_build', { project: project, configuration: config });
+  if (active === 'iar') return runOp('iar_build', { project: project, configuration: config, mode: mode || $('buildMode').value });
+  return runOp('keil_build', { project: project, target: config, mode: mode || 'build' });
+}
+
+function flash() {
+  var project = currentProject();
+  var config = $('buildConfig').value.trim() || 'Debug';
+  var image = $('flashImage').value.trim();
+  if (active === 'ccs') {
+    var ccxml = readFlashCcxml();
+    return runOp('ccs_flash', { ccxml: ccxml, image: image });
+  }
+  if (active === 'iar') return runOp('iar_flash', { project: project, configuration: config, image: image || undefined });
+  return runOp('keil_flash', { project: project, target: config || undefined });
+}
+
+function readMemory() {
+  var address = $('memAddress').value.trim();
+  var bytes = Number($('memBytes').value) || 64;
+  if (active === 'iar') {
+    return runOp('iar_read_memory', { project: currentProject(), configuration: $('buildConfig').value.trim() || 'Debug',
+                                     address: address, bytes: bytes });
+  }
+  var session = $('memSession').value;
+  if (!session) { setStatus(t('note-ccs-memory'), true); return Promise.reject(); }
+  return runOp('ccs_read_memory', { sessionId: session, coreId: Number($('memCore').value) || 0, address: address, bytes: bytes });
+}
+
+function listSessions() {
+  return runOp('ccs_sessions', {}).then(function (sessions) {
+    var sel = $('memSession');
+    sel.textContent = '';
+    (sessions || []).forEach(function (s) {
+      var o = document.createElement('option');
+      o.value = s.id;
+      o.textContent = s.name || s.id;
+      sel.appendChild(o);
+    });
+    if (!(sessions || []).length) setStatus(t('note-no-sessions'));
+    return sessions;
+  });
+}
+
+// ---- result rendering ----------------------------------------------------------------
+function resetResult() {
+  $('problemsList').hidden = true;
+  $('problemsList').textContent = '';
+  $('memoryTable').hidden = true;
+  $('memoryBody').textContent = '';
+  $('outputPre').hidden = true;
+  $('outputPre').textContent = '';
+  $('logNote').textContent = '';
+  $('resultBadge').className = 'badge';
+  $('resultBadge').textContent = '';
+}
+
+function badge(ok, text) {
+  var b = $('resultBadge');
+  b.className = 'badge ' + (ok ? 'ok' : 'warn');
+  b.textContent = text;
+}
+
+function showProblems(lines) {
+  if (!lines || !lines.length) return;
+  var ul = $('problemsList');
+  ul.textContent = '';
+  lines.forEach(function (line) {
+    var li = document.createElement('li');
+    li.textContent = line;
+    ul.appendChild(li);
+  });
+  ul.hidden = false;
+}
+
+function showOutput(text) {
+  if (!text) return;
+  var pre = $('outputPre');
+  pre.textContent = text;
+  pre.hidden = false;
+}
+
+function showLog(path) {
+  if (!path) return;
+  $('logNote').textContent = t('label-log-file') + ': ' + path;
+}
+
+function showMemory(words) {
+  if (!words || !words.length) return;
+  var body = $('memoryBody');
+  body.textContent = '';
+  words.forEach(function (w) {
+    var tr = document.createElement('tr');
+    [w.address, w.value].forEach(function (text) {
+      var td = document.createElement('td');
+      td.textContent = text;
+      tr.appendChild(td);
+    });
+    body.appendChild(tr);
+  });
+  $('memoryTable').hidden = false;
+}
+
+function round(seconds) { return seconds === undefined ? '—' : (Math.round(seconds * 10) / 10); }
+
+// The one-line verdict and the lines that explain it, per operation.
+function renderValue(name, r) {
+  resetResult();
+  var ok = r && (r['ok?'] !== false);
+  if (name === 'ccs_build' || name === 'iar_build' || name === 'keil_build') {
+    if (r['ok?']) {
+      badge(true, r.warnings ? fmt('phrase-warnings-only', round(r.seconds)) : fmt('phrase-build-ok', round(r.seconds), r.errors || 0, r.warnings || 0));
+    } else {
+      badge(false, fmt('phrase-build-failed', round(r.seconds), r.errors || 0, r.warnings || 0));
+    }
+    showProblems(r.problems);
+    showProblems(r.tail);
+    showLog(r.log);
+    return;
+  }
+  if (name === 'ccs_flash' || name === 'iar_flash' || name === 'keil_flash') {
+    badge(ok, ok ? fmt('phrase-flash-ok', round(r.seconds)) : fmt('phrase-flash-failed', r.exit));
+    showOutput(r.output);
+    showLog(r.log);
+    return;
+  }
+  if (name === 'ccs_read_memory' || name === 'iar_read_memory') {
+    badge(ok, fmt('phrase-done', t('section-memory'), round(r.seconds)));
+    if (r.words) showMemory(r.words);
+    else showOutput(JSON.stringify(r, null, 2));
+    return;
+  }
+  if (name === 'ccs_log_tail') {
+    badge(true, (r.lines || []).length + ' ' + t('section-log'));
+    showOutput((r.lines || []).join('\n'));
+    return;
+  }
+  if (name === 'ccs_debug_launch') {
+    badge(!!r['ok?'], r['session-id'] ? t('label-session') + ': ' + r['session-id'] : t('phrase-failed'));
+    showProblems(r.log);
+    listSessions();
+    return;
+  }
+  if (name === 'ccs_sessions') {
+    badge(true, (r || []).length + ' ' + t('section-sessions'));
+    showOutput((r || []).map(function (s) { return s.id + '  ' + (s.name || ''); }).join('\n'));
+    return;
+  }
+  if (name === 'ccs_connect' || name === 'ccs_state' || name === 'ccs_disconnect' || name === 'ccs_terminate') {
+    badge(true, fmt('phrase-done', name, ''));
+    showOutput(JSON.stringify(r, null, 2));
+    return;
+  }
+  if (name === 'keil_targets') {
+    badge(true, (r.targets || []).join(', '));
+    showOutput((r.targets || []).join('\n'));
+    return;
+  }
+  badge(ok, fmt('phrase-done', name, ''));
+  showOutput(JSON.stringify(r, null, 2));
+}
+
+function renderError(name, r) {
+  resetResult();
+  badge(false, r.code);
+  var d = r.detail || r.data || {};
+  if (d.problems) showProblems(d.problems);
+  if (d.tail) showProblems(d.tail);
+  if (d.log) showProblems(d.log);
+  if (d.output) showOutput(typeof d.output === 'string' ? d.output : JSON.stringify(d.output, null, 2));
+  var lines = [r.message || ''];
+  if (d.exit !== undefined) lines.push('exit ' + d.exit);
+  if (typeof d === 'string') lines.push(d);
+  showProblems(lines.filter(Boolean));
 }
 
 // ---- op picker ------------------------------------------------------------------
-var OPS = [];
-
 function renderOps(ops) {
   OPS = ops || [];
   var sel = $('opSel');
@@ -160,6 +453,9 @@ function renderOps(ops) {
 
 function describeOp(name) {
   var op = OPS.filter(function (o) { return o.name === name; })[0];
+  resetResult();
+  $('rawToggle').checked = true;
+  $('resultPre').hidden = false;
   $('resultPre').textContent = op ? JSON.stringify(op, null, 2) : name;
 }
 
@@ -186,22 +482,19 @@ function boot() {
   }).then(function (r) {
     renderOps(r.ops);
     return loadTools();
-  }).then(loadStatus)
-    .then(function () { setStatus(''); })
+  }).then(function () { setStatus(''); })
     .catch(function () { /* status already says */ });
 
   $('refreshBtn').addEventListener('click', function () {
-    loadTools().then(loadStatus).then(function () { setStatus(''); });
+    loadTools().then(function () { setStatus(''); });
   });
 
-  $('buildForm').addEventListener('submit', function (ev) {
-    ev.preventDefault();
-    runOp('ccs_build', { project: $('buildProject').value.trim(), configuration: $('buildConfig').value.trim() || 'Release' });
+  $('buildForm').addEventListener('submit', function (ev) { ev.preventDefault(); build(); });
+  $('rebuildBtn').addEventListener('click', function () { build('build'); });
+  $('targetsBtn').addEventListener('click', function () {
+    runOp('keil_targets', { project: currentProject() });
   });
-  $('flashForm').addEventListener('submit', function (ev) {
-    ev.preventDefault();
-    runOp('ccs_flash', { ccxml: $('flashCcxml').value.trim(), image: $('flashImage').value.trim() });
-  });
+  $('flashForm').addEventListener('submit', function (ev) { ev.preventDefault(); flash(); });
   $('debugForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var p = { workspace: $('debugWorkspace').value.trim() };
@@ -209,8 +502,15 @@ function boot() {
     if ($('debugName').value.trim()) p.configurationName = $('debugName').value.trim();
     runOp('ccs_debug_launch', p);
   });
-  $('sessionsBtn').addEventListener('click', function () { runOp('ccs_sessions'); });
+  $('sessionsBtn').addEventListener('click', listSessions);
   $('logBtn').addEventListener('click', function () { runOp('ccs_log_tail', { lines: 80 }); });
+  $('memoryForm').addEventListener('submit', function (ev) { ev.preventDefault(); readMemory(); });
+  $('connectBtn').addEventListener('click', function () {
+    var session = $('memSession').value;
+    if (!session) { setStatus(t('note-ccs-memory'), true); return; }
+    runOp('ccs_connect', { sessionId: session, coreId: Number($('memCore').value) || 0 });
+  });
+  $('rawToggle').addEventListener('change', function () { $('resultPre').hidden = !this.checked; });
   $('opSel').addEventListener('change', function () { describeOp(this.value); });
 
   $('aboutBtn').addEventListener('click', function () {

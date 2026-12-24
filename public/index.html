@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jig</title>
-<link rel="stylesheet" href="shared.css?v=2">
+<link rel="stylesheet" href="shared.css?v=4">
 </head>
 <body>
 
@@ -21,71 +21,67 @@
 </header>
 
 <div class="layout">
-  <!-- Tools: the vendor toolchains found on this computer. -->
-  <section class="panel sidebar" id="toolsPanel" aria-label="Toolchains">
+  <!-- Toolchains on this computer: one card per vendor tool. The card
+       selected here drives the action panel. -->
+  <aside class="panel sidebar" aria-label="Toolchains">
     <div class="panel-head">
       <span id="toolsHead"></span>
-      <span class="spacer"></span>
     </div>
     <div class="panel-body">
-      <p class="note" id="toolsNote"></p>
-      <table class="trace" id="toolsTable">
-        <thead>
-          <tr>
-            <th class="name" id="lblTool">Tool</th>
-            <th id="lblState"></th>
-            <th id="lblPlatform"></th>
-          </tr>
-        </thead>
-        <tbody id="toolsBody"></tbody>
-      </table>
+      <div class="tool-list" id="toolList" role="listbox" aria-label="Toolchains"></div>
       <div class="note" id="toolDetail"></div>
     </div>
-  </section>
+  </aside>
 
   <main class="main">
-    <!-- Code Composer Studio: what is installed, whether the IDE
-         debug service is up, and the actions over it. -->
-    <section class="panel" aria-label="Code Composer Studio">
+    <!-- The selected toolchain: what is installed and what it reports. -->
+    <section class="panel" aria-label="Toolchain">
       <div class="panel-head">
-        <span id="ccsHead"></span>
-        <span class="badge" id="ccsBadge"></span>
-        <span class="note" id="ccsNote"></span>
+        <span id="toolTitle"></span>
+        <span id="toolBadges"></span>
       </div>
       <div class="panel-body">
-        <div class="grid2">
-          <div>
-            <span id="lblBuild"></span> <b class="metric" id="mBuild">—</b><br>
-            <span id="lblFlash"></span> <b class="metric" id="mFlash">—</b><br>
-            <span id="lblLog"></span> <span class="path" id="mLog"></span>
-          </div>
-          <div class="note" id="serviceNote"></div>
-        </div>
+        <div class="metrics" id="toolMetrics"></div>
+        <p class="note" id="toolNote"></p>
       </div>
     </section>
 
+    <!-- Actions over the selected toolchain. Every button runs one
+         operation of the table; fields marked data-for belong to the
+         listed toolchains only. -->
     <section class="panel" aria-label="Actions">
       <div class="panel-head">
         <span id="actionsHead"></span>
       </div>
       <div class="panel-body">
-        <div class="grid2">
+        <div class="rows">
           <form id="buildForm" class="stack">
             <div class="field">
               <label for="buildProject" id="lblProject"></label>
-              <input id="buildProject" spellcheck="false" autocomplete="off" placeholder="D:\Work\7.AOD192\5.sw\code\am261x_lidar\...">
+              <input id="buildProject" spellcheck="false" autocomplete="off">
             </div>
-            <div class="field">
-              <label for="buildConfig" id="lblConfig"></label>
-              <input id="buildConfig" value="Debug" spellcheck="false" autocomplete="off">
+            <div class="grid2">
+              <div class="field">
+                <label for="buildConfig" id="lblConfig"></label>
+                <input id="buildConfig" spellcheck="false" autocomplete="off">
+              </div>
+              <div class="field" data-for="iar">
+                <label for="buildMode" id="lblMode"></label>
+                <select id="buildMode">
+                  <option value="make" id="optMake"></option>
+                  <option value="build" id="optBuild"></option>
+                </select>
+              </div>
             </div>
             <div class="actions">
               <button type="submit" class="primary" id="buildBtn"></button>
+              <button type="button" id="rebuildBtn" data-for="iar keil"></button>
+              <button type="button" id="targetsBtn" data-for="keil"></button>
             </div>
           </form>
 
           <form id="flashForm" class="stack">
-            <div class="field">
+            <div class="field" data-for="ccs">
               <label for="flashCcxml" id="lblCcxml"></label>
               <input id="flashCcxml" spellcheck="false" autocomplete="off">
             </div>
@@ -99,38 +95,81 @@
           </form>
         </div>
 
-        <form id="debugForm" class="stack" style="margin-top:12px">
-          <div class="field">
-            <label for="debugWorkspace" id="lblWorkspace"></label>
-            <input id="debugWorkspace" spellcheck="false" autocomplete="off">
-          </div>
-          <div class="grid2">
+        <div class="rows">
+          <form id="debugForm" class="stack" data-for="ccs">
             <div class="field">
-              <label for="debugCcxml" id="lblDebugCcxml"></label>
-              <input id="debugCcxml" spellcheck="false" autocomplete="off">
+              <label for="debugWorkspace" id="lblWorkspace"></label>
+              <input id="debugWorkspace" spellcheck="false" autocomplete="off">
             </div>
-            <div class="field">
-              <label for="debugName" id="lblDebugName"></label>
-              <input id="debugName" spellcheck="false" autocomplete="off">
+            <div class="grid2">
+              <div class="field">
+                <label for="debugCcxml" id="lblDebugCcxml"></label>
+                <input id="debugCcxml" spellcheck="false" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="debugName" id="lblDebugName"></label>
+                <input id="debugName" spellcheck="false" autocomplete="off">
+              </div>
             </div>
-          </div>
-          <div class="actions">
-            <button type="submit" class="primary" id="debugBtn"></button>
-            <button type="button" id="sessionsBtn"></button>
-            <button type="button" id="logBtn"></button>
-          </div>
-        </form>
+            <div class="actions">
+              <button type="submit" class="primary" id="debugBtn"></button>
+              <button type="button" id="sessionsBtn"></button>
+              <button type="button" id="logBtn"></button>
+            </div>
+          </form>
+
+          <form id="memoryForm" class="stack">
+            <div class="grid2" data-for="ccs">
+              <div class="field">
+                <label for="memSession" id="lblSession"></label>
+                <select id="memSession"><option value=""></option></select>
+              </div>
+              <div class="field">
+                <label for="memCore" id="lblCore"></label>
+                <input id="memCore" value="0" spellcheck="false" autocomplete="off">
+              </div>
+            </div>
+            <div class="grid2">
+              <div class="field">
+                <label for="memAddress" id="lblAddress"></label>
+                <input id="memAddress" value="0x8000000" spellcheck="false" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="memBytes" id="lblBytes"></label>
+                <input id="memBytes" value="64" spellcheck="false" autocomplete="off">
+              </div>
+            </div>
+            <div class="actions">
+              <button type="button" id="connectBtn" data-for="ccs"></button>
+              <button type="submit" class="primary" id="memBtn"></button>
+            </div>
+            <p class="note" id="memNote" data-for="ccs"></p>
+          </form>
+        </div>
       </div>
     </section>
 
-    <section class="panel" style="flex:1;min-height:200px;display:flex;flex-direction:column" aria-label="Result">
+    <!-- The answer of the last operation: a one-line verdict, the lines
+         that explain it, the output, and the raw answer on request. -->
+    <section class="panel" style="flex:1;min-height:220px;display:flex;flex-direction:column" aria-label="Result">
       <div class="panel-head">
         <span id="resultHead"></span>
+        <span class="badge" id="resultBadge"></span>
         <span class="spacer"></span>
+        <label class="check"><input type="checkbox" id="rawToggle"><span id="lblRaw"></span></label>
         <select id="opSel" aria-label="Operation"></select>
       </div>
       <div class="panel-body" id="opBody" style="padding:0;flex:1;overflow:auto">
-        <pre class="json" id="resultPre"></pre>
+        <div id="resultView" class="result-view">
+          <ul class="problems" id="problemsList" hidden></ul>
+          <table class="trace" id="memoryTable" hidden>
+            <thead><tr><th class="name" id="lblMemAddress"></th><th id="lblMemValue"></th></tr></thead>
+            <tbody id="memoryBody"></tbody>
+          </table>
+          <pre class="output" id="outputPre" hidden></pre>
+          <p class="note" id="logNote"></p>
+          <pre class="json" id="resultPre" hidden></pre>
+        </div>
       </div>
     </section>
   </main>

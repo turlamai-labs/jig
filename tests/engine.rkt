@@ -9,12 +9,15 @@
          racket/file
          racket/list
          racket/match
+         racket/path
          racket/runtime-path
          racket/string
          racket/system
          "../shared/engine/ccs.rkt"
          "../shared/engine/discover.rkt"
          "../shared/engine/errors.rkt"
+         "../shared/engine/iar.rkt"
+         "../shared/engine/keil.rkt"
          "../shared/engine/paths.rkt"
          "../shared/engine/process.rkt")
 
@@ -159,4 +162,100 @@
   (fail "ccs-build without ccs-server-cli must raise"))
 (if saved-ccs-root (putenv "CCS_ROOT" saved-ccs-root) (putenv "CCS_ROOT" ""))
 
+;; ---- IAR: iarbuild and cspybat through a fake vendor process -----------------------
+;; A sandbox IAR install (just the two executables, empty) stands for the
+;; real one; the fake process answers what IAR prints and, for
+;; -cspybat_cmds, writes the two .xcl files the way iarbuild does.
+
+(define iar-install (make-temporary-directory "jig-iar-~a"))
+(make-directory* (build-path iar-install "common" "bin"))
+(for ([exe (in-list '("iarbuild.exe" "cspybat.exe"))])
+  (with-output-to-file (build-path iar-install "common" "bin" exe) #:exists 'replace (lambda () (void))))
+(define saved-iar-root (getenv "IAR_ROOT"))
+(putenv "IAR_ROOT" (path->string iar-install))
+
+(define iar-project (build-path sandbox "demo.ewp"))
+(with-output-to-file iar-project #:exists 'replace (lambda () (display "<project/>")))
+
+(define (fake-result [out ""] [err ""] [exit 0])
+  (hash 'stdout out 'stderr err 'exit exit 'seconds 0.1 'timed-out? #f))
+
+(define iar-calls '())
+(define (fake-iar cmd [timeout 60])
+  (set! iar-calls (append iar-calls (list cmd)))
+  (cond
+    [(member "-cspybat_cmds" cmd)
+     (define stem (path->string (path-replace-extension (file-name-from-path (list-ref cmd 1)) "")))
+     (for ([suffix (in-list '("general" "driver"))])
+       (with-output-to-file (build-path sandbox (format "~a.Debug.~a.xcl" stem suffix)) #:exists 'replace (lambda () (void))))
+     (fake-result (format "Generated ~a.cspy.bat" stem))]
+    [(member "--download_only" cmd) (fake-result "" "Downloading file...\nDownload completed\n")]
+    [(string-prefix? (list-ref cmd 4) "--macro=")
+     (fake-result "JIG_MEM_BEGIN\n0x20000000: 0x12345678\n0x20000004: 0xDEADBEEF\nJIG_MEM_END\n")]
+    [else (fake-result (string-append "IAR Command Line Build Utility V9.70.2\n"
+                                     "Building configuration: demo - Debug\n"
+                                     "\"main.c\",12   Error[Pe020]: identifier \"x\" is undefined\n"
+                                     "\"main.c\",40   Warning[Pe177]: variable declared but never referenced\n"
+                                     "Total number of errors: 1\nTotal number of warnings: 1\n")
+                         "" 1)]))
+
+(parameterize ([current-run-process fake-iar]
+               [current-iar-data-dir (build-path sandbox "data")])
+  (define built (iar-build (path->string iar-project) "Debug"))
+  (check-false (hash-ref built 'ok?))
+  (check-equal? (hash-ref built 'errors) 1)
+  (check-equal? (hash-ref built 'warnings) 1)
+  (check-equal? (length (hash-ref built 'problems)) 2)
+  (check-true (file-exists? (string->path (hash-ref built 'log))))
+  (check-equal? (list-tail (car iar-calls) 2) (list "-make" "Debug" "-log" "all"))
+
+  (set! iar-calls '())
+  (define flashed (iar-flash (path->string iar-project) "Debug"))
+  (check-true (hash-ref flashed 'ok?))
+  (define download (list-ref iar-calls 1))
+  (check-true (< (index-of download "--download_only") (index-of download "--backend")))
+  (check-equal? (list-ref download 2) (path->string (build-path sandbox "demo.Debug.general.xcl")))
+
+  (define memory (iar-read-memory (path->string iar-project) "Debug" "0x20000000" 8))
+  (check-equal? (hash-ref memory 'bytes) 8)
+  (check-equal? (map (lambda (w) (hash-ref w 'value)) (hash-ref memory 'words))
+                '("0x12345678" "0xDEADBEEF"))
+  (check-true (string-contains? (hash-ref (car (hash-ref memory 'words)) 'address) "0x20000000")))
+
+;; ---- Keil: targets from the project file, build exit codes --------------------------
+
+(define keil-install (make-temporary-directory "jig-keil-~a"))
+(make-directory* (build-path keil-install "UV4"))
+(with-output-to-file (build-path keil-install "UV4" "UV4.exe") #:exists 'replace (lambda () (void)))
+(define saved-keil-root (getenv "KEIL_ROOT"))
+(putenv "KEIL_ROOT" (path->string keil-install))
+
+(define keil-project (build-path sandbox "blinky.uvprojx"))
+(with-output-to-file keil-project #:exists 'replace
+  (lambda ()
+    (display "<Project><Targets><Target><TargetName>Flash</TargetName></Target><Target><TargetName>RAM</TargetName></Target></Targets></Project>")))
+(check-equal? (keil-targets (path->string keil-project)) '("Flash" "RAM"))
+
+(define keil-calls '())
+(define (fake-uv4 cmd [timeout 60])
+  (set! keil-calls (append keil-calls (list cmd)))
+  (define log (list-ref cmd (+ 1 (index-of cmd "-o"))))
+  (with-output-to-file (string->path log) #:exists 'replace
+    (lambda () (display "Build target 'Flash'\nmain.c(12): error: #20: identifier \"x\" is undefined\n")))
+  (fake-result "" "" 2))
+
+(parameterize ([current-run-process fake-uv4]
+               [current-keil-data-dir (build-path sandbox "data")])
+  (define failed-build (keil-build (path->string keil-project) "Flash"))
+  (check-false (hash-ref failed-build 'ok?))
+  (check-equal? (hash-ref failed-build 'exit-meaning) "errors")
+  (check-equal? (length (hash-ref failed-build 'problems)) 1)
+  (check-not-false (member "Flash" (car keil-calls)))
+  (check-not-false (member "-j0" (car keil-calls))))
+
+(if saved-iar-root (putenv "IAR_ROOT" saved-iar-root) (putenv "IAR_ROOT" ""))
+(if saved-keil-root (putenv "KEIL_ROOT" saved-keil-root) (putenv "KEIL_ROOT" ""))
+
 (delete-directory/files sandbox)
+(delete-directory/files iar-install)
+(delete-directory/files keil-install)

@@ -41,13 +41,14 @@ delivery is a thin adapter over it.
    headless build; flash; debug session launch; sessions, cores,
    connect, target state, memory read, disconnect, terminate. Failures
    carry the IDE log lines written during the attempt.
-2. **Workbench design.** The formal desktop workbench is designed in
-   `design/` (interactive prototype first, user acceptance, then
-   implementation) around the same operations: a target view with
-   sessions and memory, a build/flash history, the raw operation answers.
-3. **IAR and Keil adapters.** Same operation shape (`iar_*`, `keil_*`)
-   over `iarbuild`/`cspybat` and `UV4`/`csolution`; the host fact table
-   decides which of their parts can run on which system.
+2. **Workbench.** Delivered as one panel per toolchain over the same
+   operations (build, flash, attach, memory); the target view with a
+   build/flash history and the prototype round remain open.
+3. **IAR and Keil adapters.** Delivered: `iar_*` over `iarbuild`/`cspybat`
+   and `keil_*` over `UV4.exe`; the host fact table decides which of
+   their parts can run on which system. Memory reads and downloads on
+   IAR were verified against the vendor tools without a board only on
+   their failure paths; `csolution` (MDK v6) is a later slice.
 4. **Probe tools** (J-Link, OpenOCD) for targets that have no vendor IDE.
 
 ## Measured against
