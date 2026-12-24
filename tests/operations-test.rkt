@@ -1,0 +1,144 @@
+#lang racket/base
+
+;; Agent entry point contract: the operation table is the whole agent
+;; surface. The command line and the MCP server are generated from it, so
+;; this file checks the table, then the CLI and MCP adapters over it. No
+;; probe or board is needed: the target operations are exercised on their
+;; argument errors, which never reach the vendor tool.
+
+(require json
+         keel/error
+         keel/operation
+         mcp-stdio/operations
+         rackunit
+         racket/port
+         "../shared/engine/ops.rkt")
+
+(define (ok-value name input)
+  (define result (call-operation jig-operations name input))
+  (unless (call-result-ok? result)
+    (fail "~a failed: ~a" name (call-result-value result)))
+  (call-result-value result))
+
+(define (error-code name input)
+  (define result (call-operation jig-operations name input))
+  (check-false (call-result-ok? result) (format "~a unexpectedly succeeded" name))
+  (app-error-code (call-result-value result)))
+
+;; ---- table ------------------------------------------------------------------
+
+(check-equal? (operation-table-names jig-operations)
+              '("ccs_build" "ccs_connect" "ccs_cores" "ccs_debug_launch" "ccs_disconnect"
+                "ccs_flash" "ccs_log_tail" "ccs_read_memory" "ccs_sessions" "ccs_state"
+                "ccs_status" "ccs_terminate" "tools_list"))
+
+;; Every operation is described and declares its permission.
+(for ([name (in-list (operation-table-names jig-operations))])
+  (define operation (hash-ref (operation-table-operations jig-operations) name))
+  (check-true (> (string-length (operation-description operation)) 20) name)
+  (check-not-false (member (format "~a" (operation-permission operation)) '("read" "write" "sensitive")) name))
+
+;; ---- operations on this computer (no hardware) ------------------------------
+
+(define tools (ok-value "tools_list" (hash)))
+(check-true (pair? tools))
+(for ([tool (in-list tools)])
+  (check-true (pair? (hash-ref tool "platforms")) (hash-ref tool "name")))
+(check-true (for/or ([tool (in-list tools)]) (equal? (hash-ref tool "name") "ccs")))
+
+(define status (ok-value "ccs_status" (hash)))
+(for ([key (in-list '("headless-build" "flash" "service-running?"))])
+  (check-true (hash-has-key? status key) key))
+
+;; Target operations fail on their arguments before touching a tool:
+;; a path that does not exist is reported, never passed to the vendor.
+(check-equal? (error-code "ccs_build" (hash "project" "Z:/no/such/project"))
+              "err-path-missing")
+(check-equal? (error-code "ccs_flash" (hash "ccxml" "Z:/no/such/target.ccxml" "image" "a.out"))
+              "err-path-missing")
+(check-equal? (error-code "ccs_debug_launch" (hash "workspace" "Z:/no/such/workspace"))
+              "err-path-missing")
+(check-equal? (error-code "ccs_build" (hash))
+              "invalid-args")
+(check-equal? (error-code "nope" (hash)) "unknown-operation")
+
+;; ---- CLI --------------------------------------------------------------------
+
+(require keel/cli)
+
+(define (cli . args)
+  (define out (open-output-string))
+  (define code (operations-cli jig-operations args
+                               #:program "jig" #:version "test" #:out out))
+  (cons code (with-input-from-string (get-output-string out) read-json)))
+
+(define run (cli "tools_list"))
+(check-equal? (car run) 0)
+(check-true (pair? (cdr run)))
+
+(define failed (cli "ccs_flash" "ccxml=Z:/no/such/target.ccxml" "image=a.out"))
+(check-equal? (car failed) 1)
+(check-equal? (hash-ref (hash-ref (cdr failed) 'error) 'code) "err-path-missing")
+
+(define usage (cli "no-such-operation"))
+(check-equal? (car usage) 2)
+(check-equal? (hash-ref (hash-ref (cdr usage) 'error) 'code) "usage")
+
+(define listing (cli "--help"))
+(check-equal? (car listing) 0)
+(check-equal? (hash-ref (cdr listing) 'program) "jig")
+(check-equal? (length (hash-ref (cdr listing) 'operations)) 13)
+
+;; ---- MCP: the real server over pipes ---------------------------------------
+
+(define serve (dynamic-require 'mcp-stdio 'serve))
+(define tools-for-mcp (tools-from-operations jig-operations))
+
+(define-values (client->server-in client->server-out) (make-pipe))
+(define-values (server->client-in server->client-out) (make-pipe))
+(void (thread (lambda () (serve #:name "jig-test" #:version "0" #:tools tools-for-mcp
+                                #:in client->server-in
+                                #:out server->client-out))))
+
+(define next-id (box 0))
+(define (send! object)
+  (write-json object client->server-out)
+  (newline client->server-out)
+  (flush-output client->server-out))
+(define (reply)
+  (unless (sync/timeout 30 server->client-in)
+    (fail "no MCP reply within 30s"))
+  (define message (with-handlers ([exn:fail? (lambda (_) #f)])
+                    (string->jsexpr (read-line server->client-in))))
+  (unless (hash? message) (fail "non-JSON MCP reply"))
+  message)
+(define (request method params)
+  (define id (begin0 (unbox next-id) (set-box! next-id (add1 (unbox next-id)))))
+  (send! (hasheq 'jsonrpc "2.0" 'id id 'method method 'params params))
+  (define message (reply))
+  (check-equal? (hash-ref message 'id) id)
+  message)
+(define (result-text message)
+  (hash-ref (car (hash-ref (hash-ref message 'result) 'content)) 'text))
+
+(define init (request "initialize" (hasheq 'protocolVersion "2024-11-05"
+                                           'capabilities (hasheq)
+                                           'clientInfo (hasheq 'name "test" 'version "0"))))
+(check-equal? (hash-ref (hash-ref init 'result) 'protocolVersion) "2024-11-05")
+(send! (hasheq 'jsonrpc "2.0" 'method "notifications/initialized" 'params (hasheq)))
+
+(define listed (request "tools/list" (hasheq)))
+(check-equal? (length (hash-ref (hash-ref listed 'result) 'tools)) 13)
+
+;; The same answer the CLI gives: tools discovered on this computer.
+(define via-mcp (string->jsexpr (result-text (request "tools/call"
+                                                     (hasheq 'name "tools_list"
+                                                             'arguments (hasheq))))))
+(check-equal? (length via-mcp) (length tools))
+
+;; Keel errors surface as MCP tool errors carrying the same code.
+(define bad (request "tools/call" (hasheq 'name "ccs_flash"
+                                         'arguments (hasheq 'ccxml "Z:/no/such/t.ccxml" 'image "a.out"))))
+(check-true (hash-ref (hash-ref bad 'result) 'isError))
+(define bad-body (string->jsexpr (result-text bad)))
+(check-equal? (hash-ref bad-body 'code) "err-path-missing")

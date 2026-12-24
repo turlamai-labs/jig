@@ -1,0 +1,453 @@
+#lang racket/base
+;; CCS (Code Composer Studio) adapter. Two ways into the tool:
+;;
+;;   * the headless launchers every CCS install ships (ccs-server-cli for
+;;     builds, dslite for flash loading) — no IDE needed;
+;;   * the local MCP-over-HTTP service the running IDE exposes for AI
+;;     assistants (debug sessions, cores, memory) — the same service the
+;;     IDE's own panel and Claude Code use.
+;;
+;; The second path has a failure mode that shaped this module: when the
+;; debug engine dies on start, the service does not report it; it only
+;; answers "still running" until its own 240 s limit expires. So every
+;; debug operation marks the IDE log first and, on failure, answers with
+;; the log lines written since that mark — the cause, not a timeout.
+
+(require json
+         net/http-client
+         racket/file
+         racket/format
+         racket/list
+         racket/match
+         racket/path
+         racket/port
+         racket/string
+         "../i18n/en.rkt"
+         "errors.rkt"
+         "paths.rkt"
+         "process.rkt")
+
+(provide ccs-root
+         ccs-server-cli
+         ccs-dslite
+         ccs-status
+         ccs-log-path
+         ccs-log-mark
+         ccs-log-since
+         ccs-diagnose
+         ccs-call
+         ccs-debug-call
+         ccs-build
+         ccs-flash
+         ccs-debug-launch
+         ccs-sessions
+         ccs-cores
+         ccs-connect
+         ccs-target-state
+         ccs-read-memory
+         ccs-disconnect
+         ccs-terminate
+         current-http-post
+         current-ccs-ai-dir
+         current-ccs-log-path
+         current-data-dir)
+
+;; ---- injection points (tests substitute these) -----------------------------
+
+;; (url headers body-bytes) -> (hash content-type body-bytes)
+(define (http-post url headers body)
+  (define-values (status response-headers in)
+    (http-sendrecv "127.0.0.1" (hash-ref (url-parts url) 'port)
+                    #"POST" (string->bytes/utf-8 (hash-ref (url-parts url) 'path))
+                    (for/list ([h (in-list headers)])
+                      (cons (string->bytes/utf-8 (car h)) (string->bytes/utf-8 (cdr h))))
+                    #:content-bytes body))
+  (define body-bytes (port->bytes in))
+  (define content-type
+    (or (for/first ([h (in-list response-headers)]
+                    #:when (bytes=? (car h) #"Content-Type"))
+          (bytes->string/utf-8 (cdr h)))
+        "application/json"))
+  (hash 'content-type content-type 'body body-bytes
+        'headers (for/list ([h (in-list response-headers)]) (cons (bytes->string/utf-8 (car h)) (bytes->string/utf-8 (cdr h))))))
+
+(define current-http-post (make-parameter http-post))
+
+;; Where jig keeps its own files (build logs, workspace keys).
+(define current-data-dir
+  (make-parameter (build-path (find-system-path 'cache-dir) "jig")))
+
+;; ---- install locations -----------------------------------------------------
+
+;; CCS root (…/ccs): $CCS_ROOT, else the newest ccs*/ccs under the vendor's
+;; install bases (C:\ti, /opt/ti, /Applications/ti).
+(define ccs-install-bases '("C:/ti" "/opt/ti" "/Applications/ti"))
+
+(define (ccs-root)
+  (define from-env (getenv "CCS_ROOT"))
+  (or (and from-env (directory-exists? from-env) (string->path from-env))
+      (for*/first ([base (in-list ccs-install-bases)]
+                   [install (in-list (dirs-under base "ccs"))]
+                   #:when (directory-exists? (build-path install "ccs")))
+        (build-path install "ccs"))))
+
+(define (ccs-server-cli)
+  (and (ccs-root)
+       (first-existing (list (build-path (ccs-root) "eclipse" "ccs-server-cli.bat")
+                             (build-path (ccs-root) "eclipse" "ccs-server-cli")))))
+
+;; The standalone flash loader ships with UniFlash (dslite.bat) and inside
+;; CCS (DSLite.exe); UniFlash's is preferred when both exist.
+(define (ccs-dslite)
+  (or (for*/first ([base (in-list ccs-install-bases)]
+                   [uniflash (in-list (dirs-under base "uniflash"))]
+                   [candidate (in-list (list (build-path uniflash "dslite.bat")
+                                             (build-path uniflash "dslite")))]
+                   #:when (file-exists? candidate))
+        candidate)
+      (and (ccs-root)
+           (first-existing (list (build-path (ccs-root) "ccs_base" "DebugServer" "bin" "DSLite.exe"))))))
+
+;; ---- the running IDE's service ---------------------------------------------
+
+;; Where the IDE writes its port files; tests point this at a temp
+;; directory instead of the real IDE's.
+(define current-ccs-ai-dir
+  (make-parameter #f))
+
+(define (ccs-ai-dir)
+  (or (current-ccs-ai-dir)
+      (build-path (or (getenv "TEMP") (find-system-path 'temp-dir)) "ccs-ai")))
+
+;; The IDE writes one port file per running instance: ccs-ai-port-<id>,
+;; holding the loopback port of its service.
+(define (ccs-port-file)
+  (define files
+    (with-handlers ([exn:fail:filesystem? (lambda (_) '())])
+      (for/list ([entry (in-list (directory-list (ccs-ai-dir)))]
+                 #:when (string-prefix? (path->string entry) "ccs-ai-port-"))
+        (build-path (ccs-ai-dir) entry))))
+  (newest-by-mtime files))
+
+(define (ccs-port)
+  (and (ccs-port-file)
+       (let* ([text (string-trim (file->string (ccs-port-file)))]
+              [m (regexp-match #px"\\d+" text)])
+         (and m (string->number (car m))))))
+
+;; The IDE log: the newest ccs_theia.log across CCS versions/profiles,
+;; unless a test points at a specific file.
+(define current-ccs-log-path (make-parameter #f))
+
+(define (ccs-log-path)
+  (or (current-ccs-log-path)
+      (real-ccs-log-path)))
+
+(define (real-ccs-log-path)
+  (define base (build-path (getenv "LOCALAPPDATA") "Texas Instruments" "CCS"))
+  (define files
+    (with-handlers ([exn:fail:filesystem? (lambda (_) '())])
+      (for*/list ([version (in-list (directory-list base))]
+                  [profile (in-list (with-handlers ([exn:fail:filesystem? (lambda (_) '())])
+                                      (directory-list (build-path base version))))]
+                  [candidate (in-list (list (build-path base version profile "theia" "ccs_theia.log")))]
+                  #:when (file-exists? candidate))
+        candidate)))
+  (newest-by-mtime files))
+
+;; Number of lines the log has right now; `ccs-log-since` returns what was
+;; appended after that mark.
+(define (ccs-log-mark)
+  (define path (ccs-log-path))
+  (and path (length (file->lines path))))
+
+(define (ccs-log-since mark)
+  (define path (ccs-log-path))
+  (if (and path mark)
+      (let ([lines (file->lines path)])
+        (if (> (length lines) mark) (drop lines mark) '()))
+      '()))
+
+;; The lines that explain a failure. IDE logs carry permanent noise
+;; (deprecation warnings, terminal start-up) that says nothing about the
+;; operation, so only lines that state a problem are kept.
+(define noise #px"(?i:deprecat|punycode|DEP0|react|pty process|terminal|Electron Security)")
+(define problem #px"(?i:error|fail|cannot|not found|refused|exit|crash|dsLite)")
+
+(define (ccs-diagnose lines [limit 12])
+  (define hits
+    (for/list ([line (in-list lines)]
+               #:when (and (regexp-match? problem line) (not (regexp-match? noise line))))
+      (string-trim (if (> (string-length line) 300) (string-append (substring line 0 300) "…") line))))
+  (take-right hits (min limit (length hits))))
+
+;; Status of the IDE service: what is installed, whether the service is up
+;; and on which port, and where the log is.
+(define (ccs-status)
+  (define port (ccs-port))
+  (hash 'root (and (ccs-root) (path->string (ccs-root)))
+        'headless-build (and (ccs-server-cli) (file-exists? (ccs-server-cli)))
+        'flash (and (ccs-dslite) (file-exists? (ccs-dslite)))
+        'service-running? (and port #t)
+        'port port
+        'port-file (and (ccs-port-file) (path->string (ccs-port-file)))
+        'log (let ([p (ccs-log-path)]) (and p (path->string p)))))
+
+;; ---- MCP over HTTP ---------------------------------------------------------
+
+;; JSON-RPC bodies are built with string keys (the tool argument names the
+;; service documents); the JSON encoder wants symbol keys.
+(define (symbol-keyed v)
+  (cond
+    [(hash? v) (for/hasheq ([(k x) (in-hash v)]) (values (if (symbol? k) k (string->symbol k))
+                                                         (symbol-keyed x)))]
+    [(list? v) (map symbol-keyed v)]
+    [else v]))
+
+(define (rpc-json object)
+  (jsexpr->string (symbol-keyed object)))
+
+(define (url-parts url)
+  (match-let ([(list host port path) (regexp-match #px"^http://([^:/]+):(\\d+)(/.*)$" url)])
+    (hash 'host host 'port (string->number port) 'path path)))
+
+;; The service answers either plain JSON or an SSE stream whose last data
+;; line is the JSON-RPC message.
+(define (parse-rpc content-type body)
+  (define text (bytes->string/utf-8 body))
+  (define payloads
+    (if (or (string-contains? content-type "event-stream") (string-prefix? (string-trim text) "data:"))
+        (for/list ([line (in-list (string-split text "\n"))]
+                   #:when (string-prefix? (string-trim line) "data:"))
+          (string->jsexpr (string-trim (substring line 5))))
+        (list (with-handlers ([exn:fail? (lambda (_) (hasheq 'raw text))]) (string->jsexpr text)))))
+  (last payloads))
+
+(define (header-of headers name)
+  (and headers
+       (for/first ([h (in-list headers)]
+                   #:when (and (pair? h) (string-ci=? (bytes->string/utf-8 (car h)) name)))
+         (bytes->string/utf-8 (cdr h)))))
+
+;; One session with one server: initialize, then one call. Sessions are
+;; cheap at this call rate and the port changes whenever the IDE restarts.
+(define (ccs-call server method params [timeout-s 290])
+  (define port (ccs-port))
+  (unless port
+    (raise-jig-error 'err-ccs-service (hash "hint" (hash-ref strings 'err-ccs-service-hint))))
+  (define url (format "http://127.0.0.1:~a/mcp/~a" port server))
+  (define (post headers object)
+    (define reply (let ()
+      (define worker-custodian (make-custodian))
+      (define outcome-box (box #f))
+      (define worker
+        (parameterize ([current-custodian worker-custodian])
+          (thread (lambda ()
+                     (with-handlers ([exn:fail? (lambda (e) (set-box! outcome-box (list 'error (exn-message e))))])
+                       (set-box! outcome-box (list 'ok ((current-http-post) url headers
+                                               (string->bytes/utf-8 (rpc-json object))))))))))
+      (sync/timeout timeout-s worker)
+      (custodian-shutdown-all worker-custodian)
+      (or (unbox outcome-box) (cons 'timeout "timeout"))))
+    (match reply
+      [(list 'ok response)
+       (values (parse-rpc (hash-ref response 'content-type) (hash-ref response 'body))
+               (hash-ref response 'headers))]
+      [(list 'error message) (raise-jig-error 'err-ccs-service message)]
+      [(list _ _) (raise-jig-error 'err-ccs-timeout (format "~a ~a" server method))]))
+  (define-values (init-response init-headers)
+    (with-handlers ([exn:fail:jig? (lambda (e)
+                                     (raise-jig-error 'err-ccs-service
+                                                       (hash-ref strings 'err-ccs-service-hint)))])
+      (post '(("Accept" . "application/json, text/event-stream"))
+            (hasheq 'jsonrpc "2.0" 'id 1 'method "initialize"
+                    'params (hasheq 'protocolVersion "2025-06-18" 'capabilities (hasheq)
+                                    'clientInfo (hasheq 'name "jig" 'version "0"))))))
+  (define session (header-of init-headers "Mcp-Session-Id"))
+  (define base-headers
+    (append '(("Accept" . "application/json, text/event-stream")
+              ("MCP-Protocol-Version" . "2025-06-18"))
+            (if session (list (cons "Mcp-Session-Id" session)) '())))
+  (post base-headers (hasheq 'jsonrpc "2.0" 'method "notifications/initialized" 'params (hasheq)))
+  (define-values (message _headers)
+    (post base-headers (hasheq 'jsonrpc "2.0" 'id 2 'method method 'params params)))
+  message)
+
+;; Call one tool of the debug server. Answers (ok? text value): the text
+;; as sent and its JSON value when the text is JSON.
+(define (ccs-debug-call tool arguments [timeout-s 290])
+  (define message (ccs-call "debug" "tools/call" (hasheq 'name tool 'arguments arguments) timeout-s))
+  (define result (and (hash? message) (hash-ref message 'result #f)))
+  (define text
+    (cond
+      [(not (hash? result)) (format "~a" (hash-ref message 'error (hash-ref message 'result 'unknown)))]
+      [(and (list? (hash-ref result 'content #f)) (pair? (hash-ref result 'content)))
+       (hash-ref (car (hash-ref result 'content)) 'text "")]
+      [else (format "~a" result)]))
+  (define value (with-handlers ([exn:fail? (lambda (_) #f)]) (string->jsexpr text)))
+  (hash 'ok? (not (and (hash? result) (hash-ref result 'isError #f)))
+        'text text
+        'value value))
+
+;; ---- headless: build and flash ---------------------------------------------
+
+;; Managed build of a project directory through TI's headless launcher
+;; (the build the IDE performs: makefiles regenerated from .cproject and
+;; the current source list). The full output is kept as a log file.
+(define (ccs-build project-dir configuration [timeout-s 1800])
+  (define cli (ccs-server-cli))
+  (unless (and cli (file-exists? cli)) (raise-jig-error 'err-ccs-missing "ccs-server-cli"))
+  (define project (path->string (path->complete-path project-dir)))
+  (unless (directory-exists? project) (raise-jig-error 'err-path-missing project))
+  (define log-dir (build-path (current-data-dir) "logs"))
+  (make-directory* log-dir)
+  (define log-path (build-path log-dir (format "ccs-build-~a.log" (current-seconds))))
+  (define result
+    ((current-run-process)
+     (list (path->string cli)
+           "-data" (path->string (build-path (current-data-dir) "ccs-workspace"))
+           "-application" "com.ti.ccs.apps.buildProject"
+           "-ccs.locations" project
+           "-ccs.autoImport"
+           "-ccs.configuration" configuration
+           "-ccs.listProblems")
+     timeout-s))
+  (define output (string-append (hash-ref result 'stdout) (hash-ref result 'stderr)))
+  (with-output-to-file log-path #:exists 'truncate/replace (lambda () (display output)))
+  (define problems (for/list ([line (in-list (string-split output "\n"))]
+                              #:when (regexp-match? #px"(?im:(?:error|warning) in file|error #\\d+)" line))
+                     (string-trim line)))
+  (define ok? (and (zero? (hash-ref result 'exit 1)) (not (hash-ref result 'timed-out? #f))
+                   (not (for/or ([line (in-list problems)]) (regexp-match? #px"(?i:error)" line)))))
+  (hash 'ok? ok?
+        'exit (hash-ref result 'exit)
+        'seconds (hash-ref result 'seconds)
+        'project project
+        'configuration configuration
+        'problems problems
+        'log (path->string log-path)))
+
+;; Load an image with the standalone debug engine (no IDE needed).
+(define (ccs-flash ccxml image [timeout-s 300])
+  (define dslite (ccs-dslite))
+  (unless (and dslite (file-exists? dslite)) (raise-jig-error 'err-ccs-missing "dslite"))
+  (unless (file-exists? ccxml) (raise-jig-error 'err-path-missing ccxml))
+  (unless (file-exists? image) (raise-jig-error 'err-path-missing image))
+  (define result
+    ((current-run-process)
+     (list (path->string dslite) "--mode" "flash" "-ccxml" (path->string (path->complete-path ccxml))
+           "-f" (path->string (path->complete-path image)))
+     timeout-s))
+  (define output (string-append (hash-ref result 'stdout) (hash-ref result 'stderr)))
+  (define ok? (and (zero? (hash-ref result 'exit 1)) (not (hash-ref result 'timed-out? #f))
+                   (not (regexp-match? #px"(?im:.*\\bERROR\\b)" output))))
+  (hash 'ok? ok?
+        'exit (hash-ref result 'exit)
+        'seconds (hash-ref result 'seconds)
+        'output (string-trim (if (> (string-length output) 4000) (substring output 0 4000) output))))
+
+;; ---- debug sessions through the running IDE --------------------------------
+
+;; Start a debug session. Two ways:
+;;   * `ccxml` (a target configuration file): jig writes a launch entry
+;;     named "jig-attach" into the workspace's .theia/launch.json (keeping
+;;     the entries already there) and launches it — the IDE does not take a
+;;     bare file path through the launch tool;
+;;   * `configuration-name`: an entry the workspace already has.
+;; Success is a new debug session appearing, not the launcher's own reply.
+(define (ccs-debug-launch workspace
+                         [ccxml #f]
+                         [configuration-name #f]
+                         [timeout-s 260])
+  (unless (directory-exists? workspace) (raise-jig-error 'err-path-missing workspace))
+  (define name
+    (cond
+      [ccxml
+       (begin
+         (unless (file-exists? ccxml) (raise-jig-error 'err-path-missing ccxml))
+         (write-attach-configuration! workspace (uri-style-path ccxml))
+         "jig-attach")]
+      [(and configuration-name (non-empty-string? configuration-name)) configuration-name]
+      [else (raise-jig-error 'err-arg "ccxml or configuration-name")]))
+  (define before (length (ccs-sessions)))
+  (define mark (ccs-log-mark))
+  (define reply (ccs-debug-call "launch"
+                                (hash "configurationName" name
+                                      "workspaceFolderPath" (path->string (path->complete-path workspace)))
+                                (+ timeout-s 40)))
+  (define deadline (+ (current-seconds) timeout-s))
+  (let loop ()
+    (define sessions (ccs-sessions))
+    (cond
+      [(> (length sessions) before)
+       (hash 'ok? #t 'session-id (hash-ref (last sessions) 'id) 'sessions sessions 'reply reply)]
+      [(< (current-seconds) deadline) (sleep 1) (loop)]
+      [else
+       (raise-jig-error 'err-ccs-launch
+                        (hash 'reply (hash-ref reply 'text)
+                              'log (ccs-diagnose (ccs-log-since mark))))])))
+
+;; The IDE spells Windows paths as /c:/dir/file in its configuration files.
+(define (uri-style-path p)
+  (define s (path->string (path->complete-path p)))
+  (define m (regexp-match #px"^([A-Za-z]):\\\\?(.*)" s))
+  (if m
+      (string-append "/" (string-downcase (cadr m)) ":" (string-replace (caddr m) "\\" "/"))
+      s))
+
+(define (write-attach-configuration! workspace target)
+  (define dir (build-path workspace ".theia"))
+  (define path (build-path dir "launch.json"))
+  (make-directory* dir)
+  (define doc
+    (with-handlers ([exn:fail? (lambda (_) (hasheq))])
+      (if (file-exists? path) (with-input-from-file path read-json) (hasheq))))
+  (define existing (if (hash-has-key? doc 'configurations) (hash-ref doc 'configurations) '()))
+  (define kept (filter (lambda (c) (not (equal? (hash-ref c 'name #f) "jig-attach"))) existing))
+  (define next (hash-set doc 'configurations
+                         (append kept
+                                 (list (hasheq 'name "jig-attach" 'type "ccs-debug" 'request "launch"
+                                               'targetConfig target)))))
+  (with-output-to-file path #:exists 'truncate/replace
+    (lambda () (write-json next) (newline))))
+
+(define (session-argument session-id)
+  (unless session-id (raise-jig-error 'err-ccs-session))
+  (hash "sessionId" session-id))
+
+;; Debug sessions as plain data: id, name, whether a target is attached.
+(define (ccs-sessions)
+  (define reply (ccs-debug-call "getDebugSessions" (hash)))
+  (define value (hash-ref reply 'value))
+  (unless (list? value)
+    (raise-jig-error 'err-ccs-session (hash-ref reply 'text)))
+  (for/list ([s (in-list value)] #:when (hash? s))
+    (hash 'id (hash-ref s 'id) 'name (hash-ref s 'name))))
+
+(define (ccs-cores session-id)
+  (define reply (ccs-debug-call "listCores" (session-argument session-id)))
+  (unless (hash-ref reply 'ok?) (raise-jig-error 'err-ccs-session (hash-ref reply 'text)))
+  (hash-ref reply 'value))
+
+(define (require-session-result reply)
+  (unless (hash-ref reply 'ok?) (raise-jig-error 'err-ccs-target (hash-ref reply 'text)))
+  (hash-ref reply 'value))
+
+(define (ccs-connect session-id core-id)
+  (require-session-result (ccs-debug-call "connectTarget"
+                                          (hash "sessionId" session-id "coreId" core-id))))
+
+(define (ccs-target-state session-id)
+  (require-session-result (ccs-debug-call "getTargetState" (session-argument session-id))))
+
+(define (ccs-read-memory session-id core-id address bytes)
+  (require-session-result (ccs-debug-call "readMemory"
+                                           (hash "sessionId" session-id "coreId" core-id
+                                                 "location" address "numberOfBytes" bytes))))
+
+(define (ccs-disconnect session-id core-id)
+  (require-session-result (ccs-debug-call "disconnectTarget"
+                                          (hash "sessionId" session-id "coreId" core-id))))
+
+(define (ccs-terminate session-id)
+  (require-session-result (ccs-debug-call "terminate" (session-argument session-id))))

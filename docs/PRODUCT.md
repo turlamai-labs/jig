@@ -1,0 +1,65 @@
+# Jig — product definition
+
+Decision record: https://github.com/turlamai-labs/jig/issues/1
+
+## The problem
+
+Agents and engineers who work on embedded targets already have the vendor
+tools: Code Composer Studio, IAR Embedded Workbench, Keil MDK, J-Link,
+OpenOCD. What they lack is a way to *drive* them without sitting in the
+IDE: build this project, flash that image, attach to the target, read
+that memory — and, when something fails, to be told why by the tool
+that failed. Driving the IDE through its GUI is slow, opaque and
+unreproducible; the errors end up in a log nobody reads.
+
+## What Jig is
+
+A scheduling layer over the vendors' own debug services. Jig does not
+re-implement any toolchain: it calls the headless launcher the IDE uses
+(`ccs-server-cli`), the standalone flash loader (`dslite`), and the IDE's
+debug service (MCP over HTTP in CCS) and returns their answers as data.
+
+Jig is **not** an agent (Claude Code and friends are the agent layer),
+**not** a debugger (it attaches the vendor debugger and reads through
+it), **not** an ECU flasher (FBL/OTA flashing belongs to Crucible).
+
+## Deliveries
+
+| Delivery | Stack | Status |
+| --- | --- | --- |
+| Desktop app, Windows x64 / macOS arm64 / Linux x64 | Glaze line, native WebView | first-slice window |
+| CLI | Keel operation table + `keel/cli` | available |
+| MCP server (stdio) | same operation table + `mcp-stdio` | available |
+
+The operation table (`shared/engine/ops.rkt`) is the contract; each
+delivery is a thin adapter over it.
+
+## Slices
+
+1. **CCS slice (current).** Tool discovery on this computer; CCS status
+   (install, headless build, flash loader, debug service, IDE log);
+   headless build; flash; debug session launch; sessions, cores,
+   connect, target state, memory read, disconnect, terminate. Failures
+   carry the IDE log lines written during the attempt.
+2. **Workbench design.** The formal desktop workbench is designed in
+   `design/` (interactive prototype first, user acceptance, then
+   implementation) around the same operations: a target view with
+   sessions and memory, a build/flash history, the raw operation answers.
+3. **IAR and Keil adapters.** Same operation shape (`iar_*`, `keil_*`)
+   over `iarbuild`/`cspybat` and `UV4`/`csolution`; the host fact table
+   decides which of their parts can run on which system.
+4. **Probe tools** (J-Link, OpenOCD) for targets that have no vendor IDE.
+
+## Measured against
+
+- Every operation answers on this machine without the IDE open when the
+  operation does not need the IDE; when it does, the error names what to
+  do (open the IDE on that workspace, enable the AI integration once).
+- A failing launch reports the IDE log line that explains it.
+- Unit tests need no probe or board; real-hardware evidence is recorded
+  when a bench is attached.
+
+## Commercialization
+
+Decided separately in `PORTFOLIO.md`. Until then the product is built
+quality-first with no paid gates.
