@@ -150,7 +150,8 @@
   ;; "Failed to find the object file".
   (unless image
     (define entries (filter non-empty-string? (map string-trim (file->lines general))))
-    (define debug-file (and (pair? (cddr entries)) (string-trim (caddr entries))))
+    (define debug-file (and (pair? entries) (pair? (cdr entries)) (pair? (cddr entries))
+                            (string-trim (caddr entries))))
     (when (and debug-file (not (string-prefix? debug-file "--")))
       (unless (file-exists? debug-file)
         (raise-jig-error 'err-iar-no-image debug-file))))

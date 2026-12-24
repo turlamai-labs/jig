@@ -98,8 +98,13 @@
 
 (parameterize ([current-http-post fake-post]
                [current-ccs-ai-dir sandbox])
-  ;; The port file the IDE writes; the service is "up" from now on.
-  (display-to-file "port 51234" (build-path sandbox "ccs-ai-port-1"))
+  ;; The port file the IDE writes: one port per server, and the install
+  ;; path in the same file holds a version number that is not a port.
+  (display-to-file (string-append
+                    "{\"baseDirPath\": \"C:/ti/ccs2100/ccs/theia\", \"servers\": {\n"
+                    "\"debug\": {\"serverUrl\": \"http://127.0.0.1:51234/mcp/debug\", \"port\": 51234},\n"
+                    "\"sysconfig\": {\"serverUrl\": \"http://127.0.0.1:51240/mcp\", \"port\": 51240}}}\n")
+                  (build-path sandbox "ccs-ai-port-1"))
   (check-true (hash-ref (ccs-status) 'service-running?))
   (check-equal? (hash-ref (ccs-status) 'port) 51234)
 
@@ -169,8 +174,11 @@
 
 (define iar-install (make-temporary-directory "jig-iar-~a"))
 (make-directory* (build-path iar-install "common" "bin"))
-(for ([exe (in-list '("iarbuild.exe" "cspybat.exe"))])
-  (with-output-to-file (build-path iar-install "common" "bin" exe) #:exists 'replace (lambda () (void))))
+;; The executables carry the host suffix, as a real install does.
+(for ([stem (in-list '("iarbuild" "cspybat"))])
+  (with-output-to-file (build-path iar-install "common" "bin"
+                                 (if (eq? (system-type) 'windows) (string-append stem ".exe") stem))
+    #:exists 'replace (lambda () (void))))
 (define saved-iar-root (getenv "IAR_ROOT"))
 (putenv "IAR_ROOT" (path->string iar-install))
 
@@ -186,8 +194,15 @@
   (cond
     [(member "-cspybat_cmds" cmd)
      (define stem (path->string (path-replace-extension (file-name-from-path (list-ref cmd 1)) "")))
+     ;; general.xcl names the processor DLL, the driver DLL and the debug file.
+     (define image (build-path sandbox "demo.out"))
+     (with-output-to-file image #:exists 'replace (lambda () (void)))
      (for ([suffix (in-list '("general" "driver"))])
-       (with-output-to-file (build-path sandbox (format "~a.Debug.~a.xcl" stem suffix)) #:exists 'replace (lambda () (void))))
+       (with-output-to-file (build-path sandbox (format "~a.Debug.~a.xcl" stem suffix)) #:exists 'replace
+         (lambda ()
+           (display (if (string=? suffix "general")
+                        (format "armproc.dll\njlink.dll\n~a\n" (path->string image))
+                        "--flash_loader\n")))))
      (fake-result (format "Generated ~a.cspy.bat" stem))]
     [(member "--download_only" cmd) (fake-result "" "Downloading file...\nDownload completed\n")]
     [(string-prefix? (list-ref cmd 4) "--macro=")
@@ -215,6 +230,13 @@
   (define download (list-ref iar-calls 1))
   (check-true (< (index-of download "--download_only") (index-of download "--backend")))
   (check-equal? (list-ref download 2) (path->string (build-path sandbox "demo.Debug.general.xcl")))
+
+  ;; The debug file named by general.xcl must exist, or the command says so
+  ;; instead of leaving cspybat to fail with "Failed to find the object file".
+  (delete-file (build-path sandbox "demo.out"))
+  (with-handlers ([exn:fail:jig? (lambda (e) (check-equal? (exn:fail:jig-key e) 'err-iar-no-image))])
+    (iar-cspybat-command (path->string iar-project) "Debug"))
+  (with-output-to-file (build-path sandbox "demo.out") #:exists 'replace (lambda () (void)))
 
   (define memory (iar-read-memory (path->string iar-project) "Debug" "0x20000000" 8))
   (check-equal? (hash-ref memory 'bytes) 8)

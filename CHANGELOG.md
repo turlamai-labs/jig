@@ -24,6 +24,17 @@ semver.
   results show a one-line verdict, the lines that explain it and the raw
   answer on request. Project files are remembered per toolchain.
 
+### Fixed
+
+- **CCS client against the real IDE.** The HTTP layer was written against
+  an older `http-sendrecv` (Racket 9 changed its arguments, its header
+  format and its answer headers), the port was read from the first number
+  of the IDE's port file — the install directory's version — instead of
+  the debug server's own port, and the handshake lacked the
+  `Content-Type` the transport requires. Against the running IDE the
+  service now answers (`ccs_sessions`, `ccs_state`); a failed handshake
+  reports its cause next to the "enable AI support" hint.
+
 ## [0.1.0] - 2026-12-24
 
 ### Added

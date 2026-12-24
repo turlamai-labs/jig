@@ -55,21 +55,34 @@
 ;; ---- injection points (tests substitute these) -----------------------------
 
 ;; (url headers body-bytes) -> (hash content-type body-bytes)
+;; (url headers body-bytes) -> (hash content-type body-bytes headers)
+;; Racket 9's http-sendrecv takes the host, the path and the port as a
+;; keyword, and headers as one "Name: value" byte string per line.
 (define (http-post url headers body)
+  (define parts (url-parts url))
   (define-values (status response-headers in)
-    (http-sendrecv "127.0.0.1" (hash-ref (url-parts url) 'port)
-                    #"POST" (string->bytes/utf-8 (hash-ref (url-parts url) 'path))
-                    (for/list ([h (in-list headers)])
-                      (cons (string->bytes/utf-8 (car h)) (string->bytes/utf-8 (cdr h))))
-                    #:content-bytes body))
+    (http-sendrecv (string->bytes/utf-8 (hash-ref parts 'host))
+                   (string->bytes/utf-8 (hash-ref parts 'path))
+                   #:port (hash-ref parts 'port)
+                   #:method #"POST"
+                   #:headers (for/list ([h (in-list headers)])
+                               (string->bytes/utf-8 (format "~a: ~a" (car h) (cdr h))))
+                   #:data body
+                   #:content-decode '()))
   (define body-bytes (port->bytes in))
+  ;; Each answer header is one "Name: value" line; pairs keep the rest of
+  ;; the client unchanged.
+  (define header-pairs
+    (for/list ([line (in-list response-headers)])
+      (define text (bytes->string/utf-8 line))
+      (define m (regexp-match #px"^([^:]+):\\s*(.*)$" text))
+      (if m (cons (string-trim (cadr m)) (caddr m)) (cons text ""))))
   (define content-type
-    (or (for/first ([h (in-list response-headers)]
-                    #:when (bytes=? (car h) #"Content-Type"))
-          (bytes->string/utf-8 (cdr h)))
+    (or (for/first ([h (in-list header-pairs)]
+                    #:when (string-ci=? (car h) "Content-Type"))
+          (cdr h))
         "application/json"))
-  (hash 'content-type content-type 'body body-bytes
-        'headers (for/list ([h (in-list response-headers)]) (cons (bytes->string/utf-8 (car h)) (bytes->string/utf-8 (cdr h))))))
+  (hash 'content-type content-type 'body body-bytes 'headers header-pairs))
 
 (define current-http-post (make-parameter http-post))
 
@@ -129,11 +142,18 @@
         (build-path (ccs-ai-dir) entry))))
   (newest-by-mtime files))
 
+;; The port file is JSON: each server (debug, project, serial, ...) names
+;; its own port, and the base directory path in the same file holds a
+;; version number — so the debug server's entry is what is read, never the
+;; first number in the file.
 (define (ccs-port)
   (and (ccs-port-file)
        (let* ([text (string-trim (file->string (ccs-port-file)))]
-              [m (regexp-match #px"\\d+" text)])
-         (and m (string->number (car m))))))
+              [m (or (regexp-match #px"\"debug\"\\s*:\\s*\\{[^}]*\"port\"\\s*:\\s*(\\d+)" text)
+                     (regexp-match #px"\"port\"\\s*:\\s*(\\d+)" text)
+                     (regexp-match #px"(?i:port)\\D+(\\d+)" text)
+                     (regexp-match #px"^\\s*(\\d+)\\s*$" text))])
+         (and m (string->number (cadr m))))))
 
 ;; The IDE log: the newest ccs_theia.log across CCS versions/profiles,
 ;; unless a test points at a specific file.
@@ -208,7 +228,7 @@
   (jsexpr->string (symbol-keyed object)))
 
 (define (url-parts url)
-  (match-let ([(list host port path) (regexp-match #px"^http://([^:/]+):(\\d+)(/.*)$" url)])
+  (match-let ([(list _ host port path) (regexp-match #px"^http://([^:/]+):(\\d+)(/.*)$" url)])
     (hash 'host host 'port (string->number port) 'path path)))
 
 ;; The service answers either plain JSON or an SSE stream whose last data
@@ -226,8 +246,10 @@
 (define (header-of headers name)
   (and headers
        (for/first ([h (in-list headers)]
-                   #:when (and (pair? h) (string-ci=? (bytes->string/utf-8 (car h)) name)))
-         (bytes->string/utf-8 (cdr h)))))
+                   #:when (and (pair? h)
+                               (string-ci=? (if (bytes? (car h)) (bytes->string/utf-8 (car h)) (car h))
+                                            name)))
+         (if (bytes? (cdr h)) (bytes->string/utf-8 (cdr h)) (cdr h)))))
 
 ;; One session with one server: initialize, then one call. Sessions are
 ;; cheap at this call rate and the port changes whenever the IDE restarts.
@@ -255,18 +277,24 @@
                (hash-ref response 'headers))]
       [(list 'error message) (raise-jig-error 'err-ccs-service message)]
       [(list _ _) (raise-jig-error 'err-ccs-timeout (format "~a ~a" server method))]))
+  ;; The Streamable HTTP transport insists on both headers on every request.
+  (define accept '("Content-Type" . "application/json"))
+  (define json+sse '("Accept" . "application/json, text/event-stream"))
   (define-values (init-response init-headers)
     (with-handlers ([exn:fail:jig? (lambda (e)
+                                     ;; The cause travels with the hint: a refused
+                                     ;; port and a rejected handshake read the same
+                                     ;; from the outside, and need different fixes.
                                      (raise-jig-error 'err-ccs-service
-                                                       (hash-ref strings 'err-ccs-service-hint)))])
-      (post '(("Accept" . "application/json, text/event-stream"))
+                                                      (hash "hint" (hash-ref strings 'err-ccs-service-hint)
+                                                            "cause" (format "~a" (exn:fail:jig-detail e)))))])
+      (post (list accept json+sse)
             (hasheq 'jsonrpc "2.0" 'id 1 'method "initialize"
                     'params (hasheq 'protocolVersion "2025-06-18" 'capabilities (hasheq)
                                     'clientInfo (hasheq 'name "jig" 'version "0"))))))
   (define session (header-of init-headers "Mcp-Session-Id"))
   (define base-headers
-    (append '(("Accept" . "application/json, text/event-stream")
-              ("MCP-Protocol-Version" . "2025-06-18"))
+    (append (list accept json+sse '("MCP-Protocol-Version" . "2025-06-18"))
             (if session (list (cons "Mcp-Session-Id" session)) '())))
   (post base-headers (hasheq 'jsonrpc "2.0" 'method "notifications/initialized" 'params (hasheq)))
   (define-values (message _headers)

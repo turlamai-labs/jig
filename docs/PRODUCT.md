@@ -44,11 +44,13 @@ delivery is a thin adapter over it.
 2. **Workbench.** Delivered as one panel per toolchain over the same
    operations (build, flash, attach, memory); the target view with a
    build/flash history and the prototype round remain open.
-3. **IAR and Keil adapters.** Delivered: `iar_*` over `iarbuild`/`cspybat`
-   and `keil_*` over `UV4.exe`; the host fact table decides which of
-   their parts can run on which system. Memory reads and downloads on
-   IAR were verified against the vendor tools without a board only on
-   their failure paths; `csolution` (MDK v6) is a later slice.
+3. **IAR adapter.** Delivered: `iar_*` over `iarbuild`/`cspybat`. A real
+   project builds headless (incremental build, 0 errors) and the download
+   reaches cspybat, which reports the probe it cannot find; the memory
+   read is verified on its failure path only. **Keil** has an adapter
+   (`keil_*` over `UV4.exe`, tested against a fake process) but is
+   deferred until a project needs it; `csolution` (MDK v6) is a later
+   slice. CCS and IAR come first.
 4. **Probe tools** (J-Link, OpenOCD) for targets that have no vendor IDE.
 
 ## Measured against
