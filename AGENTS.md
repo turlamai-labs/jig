@@ -12,7 +12,7 @@ Start with `raco glaze inspect --json`; run `raco glaze schema check --json` bef
 
 | 入口 | 技术栈 | 目录 | 状态 |
 |---|---|---|---|
-| 桌面（Windows / macOS arm64 / Linux） | Glaze 线 + 原生 WebView 宿主 | `main.rkt`、`public/` | 可用（首个切片界面，正式工作台待设计） |
+| 桌面（Windows / macOS arm64 / Linux） | Glaze 线 + 原生 WebView 宿主 | `main.rkt`、`public/` | 可用（多工具链工作台，原型轮待做） |
 | agent 入口（CLI） | Keel 操作表 + `keel/cli` | `app/cli.rkt` | 可用 |
 | agent 入口（MCP） | 同一张操作表 + `mcp-stdio` | `app/mcp.rkt` | 可用 |
 
@@ -21,7 +21,7 @@ Start with `raco glaze inspect --json`; run `raco glaze schema check --json` bef
 ## 实现路由（agent 按任务读真源）
 
 - 产品定位、分期、待实测项 = `docs/PRODUCT.md`；厂商工具主机支持事实表 = `docs/TOOLCHAIN-HOSTS.md`。
-- 引擎 = `shared/engine/`：`ops.rkt` 操作表、`ccs.rkt` CCS 适配器、`discover.rkt` 工具发现、`process.rkt` 子进程、`main.rkt` Glaze 路由（API 契约 `glaze-schema.json`）、`updater.rkt` 更新引擎。
+- 引擎 = `shared/engine/`：`ops.rkt` 操作表、`ccs.rkt` / `iar.rkt` / `keil.rkt` 适配器、`discover.rkt` 工具发现、`process.rkt` 子进程、`main.rkt` Glaze 路由（API 契约 `glaze-schema.json`）、`updater.rkt` 更新引擎。
 - 文案中英同源：`shared/i18n/{en,zh}.rkt`，键位稳定，`verify.rkt` 校验两表键集合相等。
 - 界面：`public/`，token 真源 `design/prototype/shared.css`（`public/shared.css` 是逐字副本，CI diff 校验）；设计决策记 `design/DESIGN.md`。
 
@@ -47,5 +47,5 @@ bash scripts/check-release-version.sh
 
 - 当前有效决策：https://github.com/turlamai-labs/jig/issues/1
 - 发版：`release.yml`，tag `v*` 触发；更新签名私钥在 secret `UPDATE_ED25519_PRIVATE_KEY_B64`，公钥嵌在 `shared/engine/updater.rkt`（key id `jig-2026-12`）；缺密钥或配对失败即拒绝发版。
-- 发版前置门禁（首个 tag 前销）：应用图标 `assets/icon-512.png`、三平台实装冒烟。
+- 发版前置门禁（首个 tag 前销）：三平台实装冒烟（图标 `assets/icon-512.png` 已有，`.ico`/`.icns` 由 `release.yml` 从它生成）。
 - 公共文档英文默认，中文路径 `*.zh-CN.md` 对等。
