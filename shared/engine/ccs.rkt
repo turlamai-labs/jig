@@ -144,7 +144,7 @@
       (real-ccs-log-path)))
 
 (define (real-ccs-log-path)
-  (define base (build-path (getenv "LOCALAPPDATA") "Texas Instruments" "CCS"))
+  (define base (build-path (or (getenv "LOCALAPPDATA") (find-system-path 'temp-dir)) "Texas Instruments" "CCS"))
   (define files
     (with-handlers ([exn:fail:filesystem? (lambda (_) '())])
       (for*/list ([version (in-list (directory-list base))]
