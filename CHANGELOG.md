@@ -26,6 +26,14 @@ semver.
 
 ### Added
 
+- **Run history**: every build, download, debug session and memory read
+  is kept in `<data dir>/history.jsonl` (newest last, bounded). Each
+  record carries the time, the operation, the project, the verdict, one
+  line of summary — the vendor's own words when it failed — and the log
+  that holds the full output. `history_list` reads it (by tool, a limit),
+  `log_tail` reads the end of a log by path; the workbench lists the last
+  runs and shows a record's log on click. Status and list calls are not
+  recorded.
 - **Real-tool acceptance** (`scripts/real-tools.rkt`): runs the operations
   against the vendor tools installed on the machine — CCS's debug
   service when the IDE is open, a real incremental IAR build and download

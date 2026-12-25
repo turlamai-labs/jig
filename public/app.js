@@ -58,15 +58,78 @@ function runOp(name, params) {
   $('resultPre').textContent = '';
   return api('op', { name: name, params: params || {} }).then(function (r) {
     $('resultPre').textContent = JSON.stringify(r, null, 2);
-    if (r.ok) { renderValue(name, r.result); setStatus(name + ' ok'); return r.result; }
+    if (r.ok) { renderValue(name, r.result); setStatus(name + ' ok'); loadHistory(); return r.result; }
     renderError(name, r);
     setStatus(r.code + ': ' + (r.message || ''), true);
     throw r;
   }).catch(function (e) {
-    if (e && e.code) return;              // already shown
+    if (e && e.code) { loadHistory(); return; }   // already shown
     setStatus(String(e && e.message ? e.message : e), true);
     throw e;
   });
+}
+
+// ---- run history ----------------------------------------------------------------
+// The records of this computer, newest first. A row shows the record; a
+// record that names a log shows the end of that log.
+var HISTORY = [];
+
+function fileName(path) { var parts = String(path || '').split(/[\\/]/); return parts[parts.length - 1] || path; }
+
+function shortTime(text) {
+  // "Friday, December 25th, 2026 3:41:46am" -> "12-25 03:41"
+  var m = /(\w+) (\d+)(?:st|nd|rd|th), (\d+) (\d+):(\d+)(?::\d+)?(am|pm)?/.exec(text || '');
+  if (!m) return text || '';
+  var months = { January: '01', February: '02', March: '03', April: '04', May: '05', June: '06', July: '07', August: '08', September: '09', October: '10', November: '11', December: '12' };
+  var hour = Number(m[4]);
+  if (m[7] === 'pm' && hour !== 12) hour += 12;
+  if (m[7] === 'am' && hour === 12) hour = 0;
+  return months[m[1]] + '-' + m[2] + ' ' + String(hour).padStart(2, '0') + ':' + m[5];
+}
+
+function loadHistory() {
+  return api('op', { name: 'history_list', params: { limit: 20 } }).then(function (r) {
+    HISTORY = (r && r.result && r.result.records) || [];
+    renderHistory();
+  }).catch(function () { /* the panel keeps its last list */ });
+}
+
+function renderHistory() {
+  var body = $('historyBody');
+  body.textContent = '';
+  $('historyTable').hidden = HISTORY.length === 0;
+  $('historyEmpty').hidden = HISTORY.length !== 0;
+  HISTORY.forEach(function (rec, index) {
+    var tr = document.createElement('tr');
+    var cells = [shortTime(rec.time), rec.op, rec.project || '', rec['ok?'] ? t('verdict-ok') : t('verdict-failed'), rec.summary || ''];
+    cells.forEach(function (text, i) {
+      var td = document.createElement('td');
+      td.textContent = text;
+      if (i === 3) td.className = rec['ok?'] ? 'ok' : 'err';
+      td.title = text;
+      tr.appendChild(td);
+    });
+    tr.addEventListener('click', function () { showRecord(index); });
+    body.appendChild(tr);
+  });
+}
+
+function showRecord(index) {
+  var rec = HISTORY[index];
+  if (!rec) return;
+  $('opSel').value = 'history_list';
+  $('resultPre').textContent = JSON.stringify(rec, null, 2);
+  $('resultPre').hidden = false;
+  $('rawToggle').checked = true;
+  if (rec.log) {
+    runOp('log_tail', { path: rec.log, lines: 80 }).then(function (r) {
+      $('resultPre').textContent = JSON.stringify(rec, null, 2);
+    }).catch(function () { /* the error is already shown */ });
+  } else {
+    resetResult();
+    badge(!!rec['ok?'], (rec.op || '') + ' ' + (rec['ok?'] ? t('verdict-ok') : t('verdict-failed')));
+    showOutput(rec.summary || JSON.stringify(rec, null, 2));
+  }
 }
 
 // ---- static text -----------------------------------------------------------
@@ -111,6 +174,13 @@ function applyStaticText() {
   $('aboutCheckBtn').textContent = t('action-check-updates');
   $('aboutDownloadBtn').textContent = t('action-download-update');
   $('aboutCloseBtn').textContent = t('action-close');
+  $('historyHead').textContent = t('section-history');
+  $('historyBtn').textContent = t('action-refresh-history');
+  $('historyEmpty').textContent = t('phrase-no-history') + ' ' + t('note-history-hint');
+  $('histColTime').textContent = t('col-time');
+  $('histColOp').textContent = t('col-op');
+  $('histColProject').textContent = t('col-project');
+  $('histColVerdict').textContent = t('col-verdict');
 }
 
 // ---- toolchains ---------------------------------------------------------------
@@ -394,7 +464,7 @@ function renderValue(name, r) {
     else showOutput(JSON.stringify(r, null, 2));
     return;
   }
-  if (name === 'ccs_log_tail') {
+  if (name === 'ccs_log_tail' || name === 'log_tail') {
     badge(true, (r.lines || []).length + ' ' + t('section-log'));
     showOutput((r.lines || []).join('\n'));
     return;
@@ -482,7 +552,7 @@ function boot() {
   }).then(function (r) {
     renderOps(r.ops);
     return loadTools();
-  }).then(function () { setStatus(''); })
+  }).then(function () { loadHistory(); setStatus(''); })
     .catch(function () { /* status already says */ });
 
   $('refreshBtn').addEventListener('click', function () {
@@ -512,6 +582,7 @@ function boot() {
   });
   $('rawToggle').addEventListener('change', function () { $('resultPre').hidden = !this.checked; });
   $('opSel').addEventListener('change', function () { describeOp(this.value); });
+  $('historyBtn').addEventListener('click', loadHistory);
 
   $('aboutBtn').addEventListener('click', function () {
     $('aboutDialog').showModal();

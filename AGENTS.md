@@ -13,7 +13,7 @@ Start with `raco glaze inspect --json`; run `raco glaze schema check --json` bef
 | 入口 | 技术栈 | 目录 | 状态 |
 |---|---|---|---|
 | 桌面（Windows / macOS arm64 / Linux） | Glaze 线 + 原生 WebView 宿主 | `main.rkt`、`public/` | 可用（多工具链工作台，原型轮待做） |
-| agent 入口（CLI） | Keel 操作表 + `keel/cli` | `app/cli.rkt` | 可用 |
+| agent 入口（CLI） | Keel 操作表 + `keel/cli` | `app/cli.rkt` | 可用（23 个操作） |
 | agent 入口（MCP） | 同一张操作表 + `mcp-stdio` | `app/mcp.rkt` | 可用 |
 
 核心用例在 `shared/engine/ops.rkt` 的操作表上，CLI 与 MCP 都只是它的适配层；新增 agent 能力先加进操作表。
@@ -40,6 +40,7 @@ bash scripts/check-release-version.sh
 ## 本仓不变式
 
 - 操作表是唯一 agent 面：CLI 与 MCP 从它生成，不写第三个入口。
+- 运行记录：改变目标或工程的运行（编译、烧录、调试会话、读内存）写入 `history.rkt` 的记录；状态与列表类调用不记。
 - 失败有据：操作失败时把厂商工具的真实输出（IDE 日志行、dslite 输出）放进错误的 `detail`，不以“超时”代替原因。
 - 主机支持按事实表声明（`discover.rkt` 的 `platforms`），未在目标系统实测的能力不写进支持矩阵。
 - 单元测试不碰真实探针与板子：CCS 服务用假 HTTP 注入，子进程用 `current-run-process` 注入。

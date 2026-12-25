@@ -549,3 +549,17 @@ td.muted { color: var(--text-muted, #888); }
 .check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .panel-head select { max-width: 220px; }
 .panel-head .badge:empty, .transport:empty { display: none; }
+/* ---- run history ------------------------------------------------------------ */
+
+.panel.history { max-height: 240px; }
+.panel.history .panel-body { overflow: auto; }
+table.history-table { table-layout: fixed; }
+table.history-table th:nth-child(1), table.history-table td:nth-child(1) { width: 150px; color: var(--muted); font-family: var(--mono); font-size: 12px; }
+table.history-table th:nth-child(2), table.history-table td:nth-child(2) { width: 120px; font-family: var(--mono); font-size: 12px; }
+table.history-table th:nth-child(4), table.history-table td:nth-child(4) { width: 90px; }
+table.history-table td:nth-child(3) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
+table.history-table td:nth-child(5) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+table.history-table td.ok { color: var(--success); }
+table.history-table td.err { color: var(--error); }
+table.history-table tbody tr { cursor: pointer; }
+.panel.history .note { margin: 0; padding: 10px 12px; }

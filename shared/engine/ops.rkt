@@ -20,6 +20,7 @@
          "ccs.rkt"
          "discover.rkt"
          "errors.rkt"
+         "history.rkt"
          "iar.rkt"
          "keil.rkt")
 
@@ -195,13 +196,43 @@
            (raise-jig-error 'err-keil-target (hash "exit" (hash-ref r 'exit) "output" (hash-ref r 'output))))
          r)))
 
+;; ---- history and logs ------------------------------------------------------------
+
+(define (handler/history-list input)
+  (run (lambda ()
+         (define tool (opt input "tool" #f))
+         (hash 'records (history-list (max 1 (min 300 (opt input "limit" 50))) (and tool (not (equal? tool "")) tool))))))
+
+(define (handler/log-tail input)
+  (run (lambda ()
+         (define path (hash-ref input "path"))
+         (unless (and (string? path) (file-exists? (string->path path)))
+           (raise-jig-error 'err-path-missing path))
+         (define lines (file->lines (string->path path)))
+         (define wanted (max 1 (min 2000 (opt input "lines" 80))))
+         (hash 'log path 'lines (take-right lines (min wanted (length lines)))))))
+
 ;; ---- operation table ------------------------------------------------------------
+
+;; The operations whose runs are kept in the history: everything that
+;; changes the target or the project, and the two memory reads. Status
+;; and list calls are asked dozens of times a session and say nothing
+;; about a run.
+(define recorded-ops
+  '(ccs_build ccs_flash ccs_debug_launch ccs_read_memory ccs_terminate
+    iar_build iar_flash iar_read_memory keil_build keil_flash))
 
 (define (op name parameters description permission handler)
   (make-operation name parameters Value error-codes
                   #:description description
                   #:permission permission
-                  #:handler handler))
+                  #:handler (if (memq name recorded-ops)
+                                (lambda (input)
+                                  (define result (handler input))
+                                  (with-handlers ([exn:fail? (lambda (_) (void))])
+                                    (history-append! (record-of name input result)))
+                                  result)
+                                handler)))
 
 (define jig-operations
   (make-operation-table
@@ -285,5 +316,11 @@
     (op 'keil_flash (list (schema-parameter 'project String)
                           (option 'target String))
         "Download the image of a Keil project to flash with UV4.exe, using the project's debug settings (debug adapter, flash algorithm) - no IDE needed."
-        'write handler/keil-flash))
+        'write handler/keil-flash)
+    (op 'history_list (list (option 'limit Int64) (option 'tool String))
+        "The runs kept on this computer, newest first: builds, downloads, debug sessions and memory reads of every toolchain, each with its verdict, one line of summary and the log that holds the full output. Read this to see what was already tried on a project and how it ended."
+        'read handler/history-list)
+    (op 'log_tail (list (schema-parameter 'path String) (option 'lines Int64))
+        "The last N lines (80 by default) of a log file a build, flash or history record names."
+        'read handler/log-tail))
    (make-app-schema "jig" 1 #:records '())))

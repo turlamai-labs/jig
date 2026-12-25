@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jig</title>
-<link rel="stylesheet" href="shared.css?v=4">
+<link rel="stylesheet" href="shared.css?v=5">
 </head>
 <body>
 
@@ -170,6 +170,24 @@
           <p class="note" id="logNote"></p>
           <pre class="json" id="resultPre" hidden></pre>
         </div>
+      </div>
+    </section>
+
+    <!-- The runs of this computer, newest first: what was tried on which
+         project and how it ended. A row shows its record; a record with a
+         log shows the log's end. -->
+    <section class="panel history" aria-label="History">
+      <div class="panel-head">
+        <span id="historyHead"></span>
+        <span class="spacer"></span>
+        <button type="button" class="quiet" id="historyBtn"></button>
+      </div>
+      <div class="panel-body" style="padding:0">
+        <table class="trace history-table" id="historyTable" hidden>
+          <thead><tr><th id="histColTime"></th><th id="histColOp"></th><th id="histColProject"></th><th id="histColVerdict"></th><th></th></tr></thead>
+          <tbody id="historyBody"></tbody>
+        </table>
+        <p class="note" id="historyEmpty" hidden></p>
       </div>
     </section>
   </main>

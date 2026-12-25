@@ -126,7 +126,18 @@
                         #t))
              (trace "[verify] gate5 err-arg=~a err-path=~a" arg-ok? path-ok?)
 
-             ;; Steady state so the capture shows the loaded page.
+             ;; Gate 7: the flash attempt above is kept in the run history
+             ;; with its verdict; the page lists it.
+             (define history-ok?
+               (let ([r (op-result "history_list" (hash "limit" 5))])
+                 (and (list? (hash-ref r 'records #f))
+                      (pair? (hash-ref r 'records '()))
+                      (equal? (hash-ref (car (hash-ref r 'records)) 'op) "ccs_flash"))))
+             (trace "[verify] gate7 history=~a" history-ok?)
+
+             ;; Steady state so the capture shows the loaded page; a tall
+             ;; window brings the history panel at the end into the picture.
+             (webview-set-size! wv 1440 1700)
              (sleep 1.5)
              (define shot (webview-capture! wv))
              (trace "[verify] capture=~a" shot)
@@ -142,6 +153,7 @@
                          (cons 'keil-status keil-ok?)
                          (cons 'err-arg arg-ok?)
                          (cons 'err-path path-ok?)
+                         (cons 'history history-ok?)
                          (cons 'capture (shot-ok? shot))
                          (cons 'i18n-aligned i18n-aligned?)))
              (trace "[verify] closing window")

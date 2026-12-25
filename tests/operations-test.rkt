@@ -11,7 +11,10 @@
          keel/operation
          mcp-stdio/operations
          rackunit
+         racket/file
          racket/port
+         "../shared/engine/history.rkt"
+         "../shared/engine/iar.rkt"
          "../shared/engine/ops.rkt")
 
 (define (ok-value name input)
@@ -31,9 +34,10 @@
               '("ccs_build" "ccs_connect" "ccs_cores" "ccs_debug_launch" "ccs_disconnect"
                 "ccs_flash" "ccs_log_tail" "ccs_read_memory" "ccs_sessions" "ccs_state"
                 "ccs_status" "ccs_terminate"
+                "history_list"
                 "iar_build" "iar_flash" "iar_read_memory" "iar_status"
                 "keil_build" "keil_flash" "keil_status" "keil_targets"
-                "tools_list"))
+                "log_tail" "tools_list"))
 
 ;; Every operation is described and declares its permission.
 (for ([name (in-list (operation-table-names jig-operations))])
@@ -48,6 +52,31 @@
 (for ([tool (in-list tools)])
   (check-true (pair? (hash-ref tool "platforms")) (hash-ref tool "name")))
 (check-true (for/or ([tool (in-list tools)]) (equal? (hash-ref tool "name") "ccs")))
+
+;; ---- history: the run record and the logs it names -----------------------------
+
+(define history-dir (make-temporary-directory "jig-history-~a"))
+;; No operation of this file may touch the user's own run history.
+(current-history-path (build-path history-dir "history.jsonl"))
+
+;; A failed run is recorded with its verdict; a status call is not.
+(parameterize ([current-iar-data-dir history-dir])
+  (error-code "iar_build" (hash "project" "Z:/no/such/project.ewp")))
+(ok-value "iar_status" (hash))
+(define records (hash-ref (ok-value "history_list" (hash)) "records"))
+(check-equal? (length records) 1)
+(define record (car records))
+(check-equal? (hash-ref record "op") "iar_build")
+(check-equal? (hash-ref record "ok?") #f)
+(check-equal? (length (hash-ref (ok-value "history_list" (hash "tool" "ccs")) "records")) 0)
+
+;; The log a record names is read back by path, its last lines first.
+(define log (build-path history-dir "run.log"))
+(with-output-to-file log #:exists 'replace
+  (lambda () (for ([i (in-range 5)]) (printf "line ~a~n" i))))
+(define tail (ok-value "log_tail" (hash "path" (path->string log) "lines" 2)))
+(check-equal? (hash-ref tail "lines") '("line 3" "line 4"))
+(check-equal? (error-code "log_tail" (hash "path" "Z:/no/such/log.txt")) "err-path-missing")
 
 (define status (ok-value "ccs_status" (hash)))
 (for ([key (in-list '("headless-build" "flash" "service-running?"))])
@@ -109,7 +138,7 @@
 (define listing (cli "--help"))
 (check-equal? (car listing) 0)
 (check-equal? (hash-ref (cdr listing) 'program) "jig")
-(check-equal? (length (hash-ref (cdr listing) 'operations)) 21)
+(check-equal? (length (hash-ref (cdr listing) 'operations)) 23)
 
 ;; ---- MCP: the real server over pipes ---------------------------------------
 
@@ -150,7 +179,7 @@
 (send! (hasheq 'jsonrpc "2.0" 'method "notifications/initialized" 'params (hasheq)))
 
 (define listed (request "tools/list" (hasheq)))
-(check-equal? (length (hash-ref (hash-ref listed 'result) 'tools)) 21)
+(check-equal? (length (hash-ref (hash-ref listed 'result) 'tools)) 23)
 
 ;; The same answer the CLI gives: tools discovered on this computer.
 (define via-mcp (string->jsexpr (result-text (request "tools/call"
