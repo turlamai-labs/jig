@@ -138,6 +138,16 @@
    'target-last-run "Last run"
    'target-memory "Last memory read"
    'target-memory-at "~a, ~a bytes"
+   'label-device "Device (J-Link name)"
+   'label-interface "Interface"
+   'label-speed "Speed (kHz)"
+   'label-bin-address "Address for a .bin (optional)"
+   'label-ocd-interface "Interface config (interface/jlink.cfg)"
+   'label-ocd-target "Target config (target/stm32f4x.cfg)"
+   'label-ocd-dir "Scripts folder (optional)"
+   'label-read-memory "Memory read"
+   'note-probe "A probe and a powered target must be attached. Every action connects, does its work and disconnects."
+   'note-need-image "Name the image file to download."
 
    ;; ---- errors (keys are the stable codes the agent faces report) ----
    'err-arg "The arguments do not name a target or a configuration."
@@ -155,5 +165,7 @@
    'err-iar-target "C-SPY did not carry out the target operation. The detail carries its output."
    'err-keil-missing "Keil µVision is not installed on this computer: ~a"
    'err-keil-target "µVision did not download the image. The detail carries the exit code and output."
+   'err-probe-missing "The probe tool is not installed on this computer."
+   'err-probe-target "The probe did not reach the target. The detail carries the tool's output."
    'err-internal "An unexpected error occurred."
    'err-unknown-op "There is no operation with this name."))

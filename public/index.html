@@ -89,6 +89,50 @@
               <label for="flashImage" id="lblImage"></label>
               <input id="flashImage" spellcheck="false" autocomplete="off">
             </div>
+            <!-- Probe tools name the target themselves: the J-Link device
+                 and interface, the OpenOCD config files. -->
+            <div class="grid2" data-for="jlink">
+              <div class="field" data-for="jlink">
+                <label for="jlinkDevice" id="lblDevice"></label>
+                <input id="jlinkDevice" placeholder="STM32F103ZE" spellcheck="false" autocomplete="off">
+              </div>
+              <div class="field" data-for="jlink">
+                <label for="jlinkInterface" id="lblInterface"></label>
+                <select id="jlinkInterface">
+                  <option value="SWD">SWD</option>
+                  <option value="JTAG">JTAG</option>
+                  <option value="ICSP">ICSP</option>
+                  <option value="SPI">SPI</option>
+                  <option value="CJTAG">cJTAG</option>
+                  <option value="FINE">FINE</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid2">
+              <div class="field" data-for="jlink">
+                <label for="jlinkSpeed" id="lblSpeed"></label>
+                <input id="jlinkSpeed" value="4000" inputmode="numeric" spellcheck="false" autocomplete="off">
+              </div>
+              <div class="field" data-for="jlink openocd">
+                <label for="probeAddress" id="lblBinAddress"></label>
+                <input id="probeAddress" placeholder="0x08000000" spellcheck="false" autocomplete="off">
+              </div>
+            </div>
+            <div class="field" data-for="openocd">
+              <label for="ocdInterface" id="lblOcdInterface"></label>
+              <input id="ocdInterface" placeholder="interface/jlink.cfg" spellcheck="false" autocomplete="off">
+            </div>
+            <div class="grid2">
+              <div class="field" data-for="openocd">
+                <label for="ocdTarget" id="lblOcdTarget"></label>
+                <input id="ocdTarget" placeholder="target/stm32f4x.cfg" spellcheck="false" autocomplete="off">
+              </div>
+              <div class="field" data-for="openocd">
+                <label for="ocdDir" id="lblOcdDir"></label>
+                <input id="ocdDir" spellcheck="false" autocomplete="off">
+              </div>
+            </div>
+            <p class="note" id="probeNote" data-for="jlink openocd"></p>
             <div class="actions">
               <button type="submit" class="primary" id="flashBtn"></button>
             </div>
@@ -147,6 +191,10 @@
               </div>
             </div>
             <div class="grid2">
+              <div class="field" data-for="jlink">
+                <label for="jlinkMemDevice" id="lblMemDevice"></label>
+                <input id="jlinkMemDevice" placeholder="STM32F103ZE" spellcheck="false" autocomplete="off">
+              </div>
               <div class="field">
                 <label for="memAddress" id="lblAddress"></label>
                 <input id="memAddress" value="0x8000000" spellcheck="false" autocomplete="off">

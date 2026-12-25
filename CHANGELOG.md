@@ -20,6 +20,16 @@ semver.
   reports the PC where the target stopped — at the breakpoint or at the
   time limit — in one batch session that releases the probe at the end.
   The workbench has a matching "Run to breakpoint" form.
+- **Probe tools** (`shared/engine/probe.rkt`): `jlink_status`,
+  `jlink_flash` (J-Link Commander with a command file: `loadfile`,
+  reset, go; the device is named on the command line so Commander
+  never asks), `jlink_read_memory` (`mem32`), `openocd_status` and
+  `openocd_flash` (OpenOCD's `program ... verify reset exit`). Each
+  action is one process run that connects, does its work and
+  disconnects; the words of a missing probe or target come back as
+  `err-probe-target` with the tool's output. The workbench shows the
+  probe forms (device, interface, speed, config files) and a target
+  panel with what the last operations saw.
 - **Keil adapter** (`shared/engine/keil.rkt`): `keil_status`,
   `keil_targets`, `keil_build` (`UV4.exe -b|-r -j0 -o log`, exit codes
   as the µVision guide states them) and `keil_flash` (`UV4.exe -f`).

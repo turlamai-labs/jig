@@ -137,6 +137,16 @@
    'target-last-run "最近一次运行"
    'target-memory "最近一次读内存"
    'target-memory-at "~a，~a 字节"
+   'label-device "器件（J-Link 名称）"
+   'label-interface "接口"
+   'label-speed "速度（kHz）"
+   'label-bin-address ".bin 的烧录地址（可选）"
+   'label-ocd-interface "接口配置文件（interface/jlink.cfg）"
+   'label-ocd-target "目标配置文件（target/stm32f4x.cfg）"
+   'label-ocd-dir "脚本目录（可选）"
+   'label-read-memory "读内存"
+   'note-probe "需要接好探针并给目标板上电。每个动作都是连接、执行、断开。"
+   'note-need-image "请填写要烧录的镜像文件。"
 
    ;; ---- 错误（键位即 Agent 入口返回的稳定错误码）----
    'err-arg "参数里既没有目标配置，也没有调试配置名。"
@@ -154,5 +164,7 @@
    'err-iar-target "C-SPY 未能完成对目标板的操作。详情里是它的输出。"
    'err-keil-missing "本机没有安装 Keil µVision：~a"
    'err-keil-target "µVision 没有完成下载。详情里是退出码和输出。"
+   'err-probe-missing "这台电脑没有安装该探针工具。"
+   'err-probe-target "探针没有连上目标板。详情里是工具的输出。"
    'err-internal "发生了未预期的错误。"
    'err-unknown-op "没有这个名字的操作。"))

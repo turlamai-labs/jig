@@ -90,6 +90,9 @@ racket app/cli.rkt iar_run project=/path/to/demo.ewp breakpoint=main timeoutSeco
 racket app/cli.rkt keil_targets project=/path/to/demo.uvprojx
 racket app/cli.rkt keil_build project=/path/to/demo.uvprojx target=Flash
 racket app/cli.rkt keil_flash project=/path/to/demo.uvprojx target=Flash
+racket app/cli.rkt jlink_flash image=app.hex device=STM32F103ZE interface=SWD
+racket app/cli.rkt jlink_read_memory device=STM32F103ZE address=0x20000000 bytes=64
+racket app/cli.rkt openocd_flash image=app.bin address=0x08000000 interface=interface/stlink.cfg target=target/stm32f4x.cfg
 ```
 
 Build and flash need no IDE running. IAR downloads and memory reads

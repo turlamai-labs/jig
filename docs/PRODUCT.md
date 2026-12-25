@@ -53,7 +53,10 @@ delivery is a thin adapter over it.
    **Keil** has an adapter (`keil_*` over `UV4.exe`, tested against a
    fake process) but is deferred until a project needs it; `csolution`
    (MDK v6) is a later slice. CCS and IAR come first.
-4. **Probe tools** (J-Link, OpenOCD) for targets that have no vendor IDE.
+4. **Probe tools** (J-Link, OpenOCD) for targets that have no vendor
+   IDE. Delivered: `jlink_*` (flash, memory read) and `openocd_*`
+   (flash) as single process runs; tested against a fake process, the
+   real J-Link Commander is installed here but no probe is attached.
 
 ## Measured against
 

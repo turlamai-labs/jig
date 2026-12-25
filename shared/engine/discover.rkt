@@ -13,7 +13,8 @@
          "process.rkt")
 
 (provide installed-tools
-         known-tools)
+         known-tools
+         locate)
 
 ;; `platforms` is the vendor's host support, not this machine's state.
 (define known-tools

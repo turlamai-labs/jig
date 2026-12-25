@@ -26,6 +26,7 @@
 (provide iar-root
          iarbuild
          cspybat
+         parse-address
          iar-status
          iar-build
          iar-cspybat-command

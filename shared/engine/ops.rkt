@@ -22,7 +22,8 @@
          "errors.rkt"
          "history.rkt"
          "iar.rkt"
-         "keil.rkt")
+         "keil.rkt"
+         "probe.rkt")
 
 (provide jig-operations)
 
@@ -72,7 +73,8 @@
 (define error-codes
   '("err-arg" "err-path-missing" "err-ccs-missing" "err-ccs-service" "err-ccs-timeout"
     "err-ccs-session" "err-ccs-target" "err-ccs-launch" "err-internal"
-    "err-iar-missing" "err-iar-settings" "err-iar-no-image" "err-iar-target" "err-keil-missing" "err-keil-target"))
+    "err-iar-missing" "err-iar-settings" "err-iar-no-image" "err-iar-target" "err-keil-missing" "err-keil-target"
+    "err-probe-missing" "err-probe-target"))
 
 ;; ---- helpers -------------------------------------------------------------------
 
@@ -204,6 +206,41 @@
            (raise-jig-error 'err-keil-target (hash "exit" (hash-ref r 'exit) "output" (hash-ref r 'output))))
          r)))
 
+;; ---- probes: J-Link and OpenOCD ---------------------------------------------------
+
+(define (handler/jlink-status input)
+  (run (lambda () (jlink-status))))
+
+(define (handler/jlink-flash input)
+  (run (lambda ()
+         (jlink-flash (hash-ref input "image")
+                      (opt input "device" "")
+                      (opt input "interface" "SWD")
+                      (opt input "speed" 4000)
+                      (opt input "address" #f)
+                      (opt input "timeoutSeconds" 300)))))
+
+(define (handler/jlink-read-memory input)
+  (run (lambda ()
+         (jlink-read-memory (hash-ref input "address")
+                            (opt input "bytes" 64)
+                            (hash-ref input "device")
+                            (opt input "interface" "SWD")
+                            (opt input "speed" 4000)))))
+
+(define (handler/openocd-status input)
+  (run (lambda () (openocd-status))))
+
+(define (handler/openocd-flash input)
+  (run (lambda ()
+         (openocd-flash (hash-ref input "image")
+                        (hash-ref input "interface")
+                        (hash-ref input "target")
+                        (opt input "address" #f)
+                        (opt input "searchDir" #f)
+                        (opt input "transport" "")
+                        (opt input "timeoutSeconds" 300)))))
+
 ;; ---- history and logs ------------------------------------------------------------
 
 (define (handler/history-list input)
@@ -228,7 +265,8 @@
 ;; about a run.
 (define recorded-ops
   '(ccs_build ccs_flash ccs_debug_launch ccs_read_memory ccs_terminate
-    iar_build iar_flash iar_run iar_read_memory keil_build keil_flash))
+    iar_build iar_flash iar_run iar_read_memory keil_build keil_flash
+    jlink_flash jlink_read_memory openocd_flash))
 
 (define (op name parameters description permission handler)
   (make-operation name parameters Value error-codes
@@ -332,6 +370,36 @@
                           (option 'target String))
         "Download the image of a Keil project to flash with UV4.exe, using the project's debug settings (debug adapter, flash algorithm) - no IDE needed."
         'write handler/keil-flash)
+    (op 'jlink_status '()
+        "State of SEGGER J-Link Commander on this computer: install root, whether download and memory reads can run. A probe and a powered target must be attached for the actions themselves."
+        'read handler/jlink-status)
+    (op 'jlink_flash (list (schema-parameter 'image String)
+                           (schema-parameter 'device String)
+                           (option 'interface String)
+                           (option 'speed Int64)
+                           (option 'address String)
+                           (option 'timeoutSeconds Int64))
+        "Download an image to flash with J-Link Commander and the J-Link flash loader, then reset and run. image is an ELF, Intel HEX, Motorola S-Record or BIN file; a BIN needs address (0x08000000). device is the J-Link device name (STM32F103ZE, nRF52840_xxAA); interface is SWD by default (JTAG, ICSP, ...), speed in kHz."
+        'write handler/jlink-flash)
+    (op 'jlink_read_memory (list (schema-parameter 'device String)
+                                 (schema-parameter 'address String)
+                                 (option 'bytes Int64)
+                                 (option 'interface String)
+                                 (option 'speed Int64))
+        "Read target memory with J-Link Commander: address as text (0x20000000), byte count (64 by default, rounded to words). The answer lists 32-bit words."
+        'read handler/jlink-read-memory)
+    (op 'openocd_status '()
+        "State of OpenOCD on this computer: install root and whether downloads can run."
+        'read handler/openocd-status)
+    (op 'openocd_flash (list (schema-parameter 'image String)
+                             (schema-parameter 'interface String)
+                             (schema-parameter 'target String)
+                             (option 'address String)
+                             (option 'searchDir String)
+                             (option 'transport String)
+                             (option 'timeoutSeconds Int64))
+        "Download an image with OpenOCD's program command: interface and target are its config files (interface/jlink.cfg, target/stm32f4x.cfg), searchDir adds a scripts folder, transport is swd or jtag when the interface file needs it. The image is verified, the target reset, the session closed."
+        'write handler/openocd-flash)
     (op 'history_list (list (option 'limit Int64) (option 'tool String))
         "The runs kept on this computer, newest first: builds, downloads, debug sessions and memory reads of every toolchain, each with its verdict, one line of summary and the log that holds the full output. Read this to see what was already tried on a project and how it ended."
         'read handler/history-list)
