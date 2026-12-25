@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-kit-id="jig">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jig — 驱动厂商工具链的统一操作表</title>
+    <meta name="description" content="Jig 在 Code Composer Studio、IAR Embedded Workbench 和 Keil MDK 之上提供统一的操作集：构建、烧写、附着和检查目标。">
+    <link rel="canonical" href="https://jig.jrtx.site/">
+    <meta name="theme-color" content="#D97757">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Jig">
+    <meta property="og:title" content="Jig — 驱动厂商工具链的统一操作表">
+    <meta property="og:description" content="Jig 在 Code Composer Studio、IAR Embedded Workbench 和 Keil MDK 之上提供统一的操作集：构建、烧写、附着和检查目标。">
+    <meta property="og:url" content="https://jig.jrtx.site/">
+    <meta name="twitter:card" content="summary">
+
+    <!-- Theme pre-paint: apply before the stylesheet paints, no flash. -->
+    <script>
+        (function () {
+            var t;
+            try { t = localStorage.getItem('jig-theme'); } catch (e) { }
+            if (t !== 'dark' && t !== 'light') {
+                t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            }
+            document.documentElement.dataset.theme = t;
+        })();
+    </script>
+
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="family.css">
+    <link rel="stylesheet" href="site.css">
+    <link rel="preload" href="fonts/newsreader-latin-var.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>
+    <script src="family.js" defer></script>
+</head>
+
+<body>
+    <header class="kit-nav">
+        <div class="kit-container kit-nav-inner">
+            <a class="kit-brand" href="/">
+                <svg class="kit-brand-mark" viewBox="0 0 24 24" fill="var(--kit-accent)"><rect width="24" height="24" rx="6" /></svg>
+                <span data-i18n="nav.brand">Jig</span>
+            </a>
+            <nav class="kit-nav-links">
+                <a href="#why" data-i18n="nav.why">为什么</a>
+                <a href="#how" data-i18n="nav.how">工作方式</a>
+                <a href="#status" data-i18n="nav.status">现状</a>
+                <a href="#start" data-i18n="nav.start">开始</a>
+                <a href="https://github.com/turlamai-labs/jig" data-i18n="nav.github">GitHub</a>
+            </nav>
+            <div class="kit-nav-actions">
+                <div class="kit-lang">
+                    <button class="kit-lang-btn" type="button" aria-haspopup="true" aria-expanded="false">
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6.2" /><path d="M1.8 8h12.4M8 1.8c-4.6 4-4.6 8.4 0 12.4 4.6-4 4.6-8.4 0-12.4z" /></svg>
+                        <span class="kit-lang-current">简体中文</span>
+                    </button>
+                    <ul class="kit-lang-menu">
+                        <li><button type="button" data-kit-lang="zh">简体中文</button></li>
+                        <li><button type="button" data-kit-lang="en">English</button></li>
+                    </ul>
+                </div>
+                <button class="kit-icon-btn kit-theme-toggle" type="button" aria-pressed="false" aria-label="Theme">
+                    <svg class="kit-icon-sun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="4" /><path d="M10 1.5v2M10 16.5v2M1.5 10h2M16.5 10h2M4 4l1.4 1.4M14.6 14.6L16 16M16 4l-1.4 1.4M5.4 14.6L4 16" /></svg>
+                    <svg class="kit-icon-moon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M16.5 12.2A7 7 0 0 1 7.8 3.5a7 7 0 1 0 8.7 8.7z" /></svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <style>
+        html[data-theme="light"] .kit-icon-moon { display: none; }
+        html[data-theme="dark"] .kit-icon-sun { display: none; }
+    </style>
+
+    <main>
+        <section class="kit-hero">
+            <div class="kit-container">
+                <span class="kit-eyebrow" data-i18n="hero.eyebrow">面向智能体 · CLI、MCP 与桌面工作台出自同一张操作表</span>
+                <h1><span data-i18n="hero.h1">一张操作表，驱动你已有的厂商工具链。</span></h1>
+                <p class="kit-lead" data-i18n="hero.lead">Jig 在 Code Composer Studio、IAR Embedded Workbench 和 Keil MDK 之上提供统一的操作集：构建、烧写、附着到目标并检查目标。它不是智能体，不是调试器，也不是 ECU 烧写器。</p>
+                <div class="kit-btn-row">
+                    <a class="kit-btn kit-btn--primary" href="https://github.com/turlamai-labs/jig"><span data-i18n="hero.cta">查看 GitHub</span></a>
+                    <a class="kit-btn kit-btn--secondary" href="#start" data-i18n="hero.cta2">如何开始</a>
+                </div>
+                <p class="kit-hero-meta"><span class="kit-badge" data-i18n="hero.badge">开发中 · CCS、IAR、Keil 三个适配器可用</span></p>
+            </div>
+        </section>
+
+        <section class="kit-section" id="why">
+            <div class="kit-container">
+                <span class="kit-kicker" data-i18n="why.kicker">为什么</span>
+                <h2 class="kit-h2" data-i18n="why.title">从真实任务出发。</h2>
+                <p class="kit-lead" data-i18n="why.lead">决定是否尝试之前，需要知道的几件事。</p>
+                <div class="kit-grid kit-grid--2" style="margin-top: 44px;">
+            <div class="kit-card">
+                <h3 data-i18n="why.c1.title">面向智能体</h3>
+                <p data-i18n="why.c1.body">每个操作都能在命令行无界面运行，也作为 stdio 上的 MCP 服务提供，二者由桌面应用使用的同一张操作表生成。</p>
+            </div>            <div class="kit-card">
+                <h3 data-i18n="why.c2.title">厂商中立</h3>
+                <p data-i18n="why.c2.body">工具表列出各系统上有哪些工具链、本机是否已安装。</p>
+            </div>            <div class="kit-card">
+                <h3 data-i18n="why.c3.title">证据而非猜测</h3>
+                <p data-i18n="why.c3.body">失败时带回厂商自己的输出和这次尝试期间写入的 IDE 日志行，而不是一个超时。</p>
+            </div>            <div class="kit-card">
+                <h3 data-i18n="why.c4.title">本地优先</h3>
+                <p data-i18n="why.c4.body">数据不离开机器，没有账号，没有云端。</p>
+            </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="kit-section kit-section--alt" id="how">
+            <div class="kit-container">
+                <span class="kit-kicker" data-i18n="how.kicker">工作方式</span>
+                <h2 class="kit-h2" data-i18n="how.title">命令行就是同一个产品。</h2>
+                <p class="kit-lead" data-i18n="how.lead">下面是仓库里现在就能运行的命令。</p>
+                <div class="terminal">
+                    <div class="terminal-bar"><i></i><i></i><i></i><span>sh</span></div>
+<pre><code><span class="prompt">$ </span>    racket app/cli.rkt tools_list
+<span class="prompt">$ </span>    racket app/cli.rkt ccs_build project=/path/to/ccs/project configuration=Debug
+<span class="prompt">$ </span>    racket app/cli.rkt iar_flash project=/path/to/demo.ewp configuration=Debug
+<span class="prompt">$ </span>    racket app/cli.rkt keil_build project=/path/to/demo.uvprojx target=Flash
+<span class="prompt">$ </span>    racket app/cli.rkt ccs_read_memory sessionId=1 coreId=0 address=0x60080000 bytes=64
+</code></pre>
+                </div>
+            </div>
+        </section>
+
+        <section class="kit-section" id="status">
+            <div class="kit-container">
+                <span class="kit-kicker" data-i18n="status.kicker">现状</span>
+                <h2 class="kit-h2" data-i18n="status.title">现在有什么，接下来做什么</h2>
+                <div class="kit-grid kit-grid--2" style="margin-top: 44px;">
+                    <div class="kit-card">
+                        <h3 data-i18n="status.done.title">已支持</h3>
+                        <p data-i18n="status.done.body">CCS：无界面构建、经 UniFlash 的 dslite 烧写、调试会话和内存读取。IAR：iarbuild 构建、cspybat 下载与内存读取。Keil MDK：UV4 构建、重建和下载。J-Link 与 OpenOCD 的烧写和内存读取。</p>
+                    </div>
+                    <div class="kit-card">
+                        <h3 data-i18n="status.next.title">边界</h3>
+                        <p data-i18n="status.next.body">构建和烧写不需要打开 IDE。CCS 调试会话需要 CCS 打开工作区并启用一次 AI 助手集成。µVision 只存在于 Windows。</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="kit-section kit-section--alt" id="start">
+            <div class="kit-container">
+                <span class="kit-kicker" data-i18n="start.kicker">开始</span>
+                <h2 class="kit-h2" data-i18n="start.title">三步上手。</h2>
+                <p class="kit-lead" data-i18n="start.note">还没有发布版本，目前从源码运行。</p>
+                <div class="kit-steps" style="margin-top: 44px;">
+                <div class="kit-step">
+                    <h3 data-i18n="start.s1.title">克隆仓库并安装依赖</h3>
+                    <p data-i18n="start.s1.body">需要 Racket、glaze、keel、mcp-stdio 和 crypto 包。</p>
+                </div>                <div class="kit-step">
+                    <h3 data-i18n="start.s2.title">打开工作台</h3>
+                    <p data-i18n="start.s2.body">racket main.rkt 打开桌面工作台；racket app/cli.rkt --help 列出全部操作。</p>
+                </div>                <div class="kit-step">
+                    <h3 data-i18n="start.s3.title">接入智能体</h3>
+                    <p data-i18n="start.s3.body">MCP 客户端通过 stdio 连接 racket app/mcp.rkt，工具由同一张操作表生成。</p>
+                </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="kit-footer">
+        <div class="kit-container">
+            <div class="kit-footer-grid">
+                <div>
+                    <a class="kit-brand" href="/">
+                        <svg class="kit-brand-mark" viewBox="0 0 24 24" fill="var(--kit-accent)"><rect width="24" height="24" rx="6" /></svg>
+                        <span data-i18n="nav.brand">Jig</span>
+                    </a>
+                    <p class="kit-footer-tagline" data-i18n="footer.tagline">在厂商工具之上的统一操作表。</p>
+                </div>
+                <div>
+                    <h4 data-i18n="footer.product">产品</h4>
+                    <ul>
+                        <li><a href="#why" data-i18n="nav.why">为什么</a></li>
+                        <li><a href="#how" data-i18n="nav.how">工作方式</a></li>
+                        <li><a href="https://github.com/turlamai-labs/jig/releases" data-i18n="footer.releases">版本发布</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <h4 data-i18n="footer.family">家族</h4>
+                    <ul>
+                        <li><a href="https://jrtx.site/" data-i18n="footer.portal">全部产品</a></li>
+                        <li><a href="https://rivet.jrtx.site/">Rivet</a></li>
+                        <li><a href="https://glaze.jrtx.site/">Glaze</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <h4 data-i18n="footer.legal">条款</h4>
+                    <ul>
+                        <li><a href="https://github.com/turlamai-labs/jig/blob/main/LICENSE" data-i18n="footer.license">许可协议</a></li>
+                        <li><a href="https://github.com/turlamai-labs/jig" data-i18n="nav.github">GitHub</a></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="kit-footer-bottom">
+                <span data-i18n="footer.copyright">© 2026 turlamai · 本地优先，隐私默认。</span>
+                <span class="kit-mono">site-kit v1.3.1</span>
+            </div>
+        </div>
+    </footer>
+
+    <script type="application/json" id="kit-i18n">{
+  "zh": {
+    "nav.brand": "Jig",
+    "nav.why": "为什么",
+    "nav.how": "工作方式",
+    "nav.status": "现状",
+    "nav.start": "开始",
+    "nav.github": "GitHub",
+    "hero.eyebrow": "面向智能体 · CLI、MCP 与桌面工作台出自同一张操作表",
+    "hero.h1": "一张操作表，驱动你已有的厂商工具链。",
+    "hero.lead": "Jig 在 Code Composer Studio、IAR Embedded Workbench 和 Keil MDK 之上提供统一的操作集：构建、烧写、附着到目标并检查目标。它不是智能体，不是调试器，也不是 ECU 烧写器。",
+    "hero.cta": "查看 GitHub",
+    "hero.cta2": "如何开始",
+    "hero.badge": "开发中 · CCS、IAR、Keil 三个适配器可用",
+    "why.kicker": "为什么",
+    "why.title": "从真实任务出发。",
+    "why.lead": "决定是否尝试之前，需要知道的几件事。",
+    "how.kicker": "工作方式",
+    "how.title": "命令行就是同一个产品。",
+    "how.lead": "下面是仓库里现在就能运行的命令。",
+    "status.kicker": "现状",
+    "status.title": "现在有什么，接下来做什么",
+    "start.kicker": "开始",
+    "start.title": "三步上手。",
+    "start.note": "还没有发布版本，目前从源码运行。",
+    "footer.tagline": "在厂商工具之上的统一操作表。",
+    "footer.product": "产品",
+    "footer.family": "家族",
+    "footer.legal": "条款",
+    "footer.releases": "版本发布",
+    "footer.portal": "全部产品",
+    "footer.license": "许可协议",
+    "footer.copyright": "© 2026 turlamai · 本地优先，隐私默认。",
+    "why.c1.title": "面向智能体",
+    "why.c1.body": "每个操作都能在命令行无界面运行，也作为 stdio 上的 MCP 服务提供，二者由桌面应用使用的同一张操作表生成。",
+    "why.c2.title": "厂商中立",
+    "why.c2.body": "工具表列出各系统上有哪些工具链、本机是否已安装。",
+    "why.c3.title": "证据而非猜测",
+    "why.c3.body": "失败时带回厂商自己的输出和这次尝试期间写入的 IDE 日志行，而不是一个超时。",
+    "why.c4.title": "本地优先",
+    "why.c4.body": "数据不离开机器，没有账号，没有云端。",
+    "status.done.title": "已支持",
+    "status.done.body": "CCS：无界面构建、经 UniFlash 的 dslite 烧写、调试会话和内存读取。IAR：iarbuild 构建、cspybat 下载与内存读取。Keil MDK：UV4 构建、重建和下载。J-Link 与 OpenOCD 的烧写和内存读取。",
+    "status.next.title": "边界",
+    "status.next.body": "构建和烧写不需要打开 IDE。CCS 调试会话需要 CCS 打开工作区并启用一次 AI 助手集成。µVision 只存在于 Windows。",
+    "start.s1.title": "克隆仓库并安装依赖",
+    "start.s1.body": "需要 Racket、glaze、keel、mcp-stdio 和 crypto 包。",
+    "start.s2.title": "打开工作台",
+    "start.s2.body": "racket main.rkt 打开桌面工作台；racket app/cli.rkt --help 列出全部操作。",
+    "start.s3.title": "接入智能体",
+    "start.s3.body": "MCP 客户端通过 stdio 连接 racket app/mcp.rkt，工具由同一张操作表生成。"
+  },
+  "en": {
+    "nav.brand": "Jig",
+    "nav.why": "Why",
+    "nav.how": "How it works",
+    "nav.status": "Status",
+    "nav.start": "Get started",
+    "nav.github": "GitHub",
+    "hero.eyebrow": "Agent-native · CLI, MCP and the desktop workbench come from one operation table",
+    "hero.h1": "One operation table for the vendor tools you already have.",
+    "hero.lead": "Jig sits on top of Code Composer Studio, IAR Embedded Workbench and Keil MDK with one operation set: build, flash, attach to and inspect a target. It is not an agent, not a debugger and not an ECU flasher.",
+    "hero.cta": "View on GitHub",
+    "hero.cta2": "How to start",
+    "hero.badge": "In development · CCS, IAR and Keil adapters available",
+    "why.kicker": "Why",
+    "why.title": "Start with a real task.",
+    "why.lead": "What you need to know before deciding to try it.",
+    "how.kicker": "How it works",
+    "how.title": "The command line is the same product.",
+    "how.lead": "These commands run from the repository today.",
+    "status.kicker": "Status",
+    "status.title": "What is supported, and the limits",
+    "start.kicker": "Get started",
+    "start.title": "Up and running in three steps.",
+    "start.note": "No release yet; run it from source for now.",
+    "footer.tagline": "One operation table over the vendor tools.",
+    "footer.product": "Product",
+    "footer.family": "Family",
+    "footer.legal": "Legal",
+    "footer.releases": "Releases",
+    "footer.portal": "All products",
+    "footer.license": "License",
+    "footer.copyright": "© 2026 turlamai · Local-first, private by default.",
+    "why.c1.title": "Agent-native",
+    "why.c1.body": "Every operation runs headless from the command line and as an MCP server over stdio, generated from the same operation table the desktop app uses.",
+    "why.c2.title": "Vendor-neutral",
+    "why.c2.body": "The tool table says which toolchains exist on which systems and whether each one is installed here.",
+    "why.c3.title": "Evidence over guesses",
+    "why.c3.body": "A failure carries the vendor's own output and the IDE log lines written during the attempt, not a timeout.",
+    "why.c4.title": "Local by design",
+    "why.c4.body": "Nothing leaves the machine: no account, no cloud.",
+    "status.done.title": "Supported",
+    "status.done.body": "CCS: headless builds, flash through UniFlash's dslite, debug sessions and memory reads. IAR: iarbuild builds, cspybat downloads and memory reads. Keil MDK: UV4 build, rebuild and download. J-Link and OpenOCD flash and memory reads.",
+    "status.next.title": "Limits",
+    "status.next.body": "Builds and flash need no IDE running. CCS debug sessions need CCS open on the workspace with its AI assistant integration enabled once. µVision exists on Windows only.",
+    "start.s1.title": "Clone and install",
+    "start.s1.body": "You need Racket and the glaze, keel, mcp-stdio and crypto packages.",
+    "start.s2.title": "Open the workbench",
+    "start.s2.body": "racket main.rkt opens the desktop workbench; racket app/cli.rkt --help lists every operation.",
+    "start.s3.title": "Connect an agent",
+    "start.s3.body": "MCP clients connect to racket app/mcp.rkt over stdio; its tools are generated from the same operation table."
+  }
+}</script>
+</body>
+
+</html>
