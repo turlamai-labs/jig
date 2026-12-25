@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jig</title>
+<link rel="stylesheet" href="shared.css?v=5">
+</head>
+<body>
+
+<header class="topbar">
+  <span class="brand" id="brand">Jig</span>
+  <span class="tagline" id="tagline"></span>
+  <span class="transport" id="serviceChip"></span>
+  <button id="refreshBtn"></button>
+  <button id="aboutBtn"></button>
+  <button class="quiet theme-toggle" id="themeToggle" aria-label="Switch theme" title="Switch theme">
+    <svg id="iconMoon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <svg id="iconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+  </button>
+</header>
+
+<div class="layout">
+  <!-- Toolchains on this computer: one card per vendor tool. The card
+       selected here drives the action panel. -->
+  <aside class="panel sidebar" aria-label="Toolchains">
+    <div class="panel-head">
+      <span id="toolsHead"></span>
+    </div>
+    <div class="panel-body">
+      <div class="tool-list" id="toolList" role="listbox" aria-label="Toolchains"></div>
+      <div class="note" id="toolDetail"></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <!-- The selected toolchain: what is installed and what it reports. -->
+    <section class="panel" aria-label="Toolchain">
+      <div class="panel-head">
+        <span id="toolTitle"></span>
+        <span id="toolBadges"></span>
+      </div>
+      <div class="panel-body">
+        <div class="metrics" id="toolMetrics"></div>
+        <p class="note" id="toolNote"></p>
+      </div>
+    </section>
+
+    <!-- Actions over the selected toolchain. Every button runs one
+         operation of the table; fields marked data-for belong to the
+         listed toolchains only. -->
+    <section class="panel" aria-label="Actions">
+      <div class="panel-head">
+        <span id="actionsHead"></span>
+      </div>
+      <div class="panel-body">
+        <div class="rows">
+          <form id="buildForm" class="stack">
+            <div class="field">
+              <label for="buildProject" id="lblProject"></label>
+              <input id="buildProject" spellcheck="false" autocomplete="off">
+            </div>
+            <div class="grid2">
+              <div class="field">
+                <label for="buildConfig" id="lblConfig"></label>
+                <input id="buildConfig" spellcheck="false" autocomplete="off">
+              </div>
+              <div class="field" data-for="iar">
+                <label for="buildMode" id="lblMode"></label>
+                <select id="buildMode">
+                  <option value="make" id="optMake"></option>
+                  <option value="build" id="optBuild"></option>
+                </select>
+              </div>
+            </div>
+            <div class="actions">
+              <button type="submit" class="primary" id="buildBtn"></button>
+              <button type="button" id="rebuildBtn" data-for="iar keil"></button>
+              <button type="button" id="targetsBtn" data-for="keil"></button>
+            </div>
+          </form>
+
+          <form id="flashForm" class="stack">
+            <div class="field" data-for="ccs">
+              <label for="flashCcxml" id="lblCcxml"></label>
+              <input id="flashCcxml" spellcheck="false" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="flashImage" id="lblImage"></label>
+              <input id="flashImage" spellcheck="false" autocomplete="off">
+            </div>
+            <div class="actions">
+              <button type="submit" class="primary" id="flashBtn"></button>
+            </div>
+          </form>
+
+          <form id="runForm" class="stack" data-for="iar">
+            <div class="grid2">
+              <div class="field">
+                <label for="runBreak" id="lblBreak"></label>
+                <input id="runBreak" value="main" spellcheck="false" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="runTimeout" id="lblTimeout"></label>
+                <input id="runTimeout" value="10" inputmode="numeric" spellcheck="false" autocomplete="off">
+              </div>
+            </div>
+            <p class="note" id="runNote"></p>
+            <div class="actions">
+              <button type="submit" class="primary" id="runBtn"></button>
+            </div>
+          </form>
+        </div>
+
+        <div class="rows">
+          <form id="debugForm" class="stack" data-for="ccs">
+            <div class="field">
+              <label for="debugWorkspace" id="lblWorkspace"></label>
+              <input id="debugWorkspace" spellcheck="false" autocomplete="off">
+            </div>
+            <div class="grid2">
+              <div class="field">
+                <label for="debugCcxml" id="lblDebugCcxml"></label>
+                <input id="debugCcxml" spellcheck="false" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="debugName" id="lblDebugName"></label>
+                <input id="debugName" spellcheck="false" autocomplete="off">
+              </div>
+            </div>
+            <div class="actions">
+              <button type="submit" class="primary" id="debugBtn"></button>
+              <button type="button" id="sessionsBtn"></button>
+              <button type="button" id="logBtn"></button>
+            </div>
+          </form>
+
+          <form id="memoryForm" class="stack">
+            <div class="grid2" data-for="ccs">
+              <div class="field">
+                <label for="memSession" id="lblSession"></label>
+                <select id="memSession"><option value=""></option></select>
+              </div>
+              <div class="field">
+                <label for="memCore" id="lblCore"></label>
+                <input id="memCore" value="0" spellcheck="false" autocomplete="off">
+              </div>
+            </div>
+            <div class="grid2">
+              <div class="field">
+                <label for="memAddress" id="lblAddress"></label>
+                <input id="memAddress" value="0x8000000" spellcheck="false" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="memBytes" id="lblBytes"></label>
+                <input id="memBytes" value="64" spellcheck="false" autocomplete="off">
+              </div>
+            </div>
+            <div class="actions">
+              <button type="button" id="connectBtn" data-for="ccs"></button>
+              <button type="submit" class="primary" id="memBtn"></button>
+            </div>
+            <p class="note" id="memNote" data-for="ccs"></p>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- The target as the last operations saw it: sessions, the core
+         connected, the last stop, the last memory read. Nothing here is
+         guessed; an action on the toolchain updates it. -->
+    <section class="panel" id="targetPanel" aria-label="Target">
+      <div class="panel-head">
+        <span id="targetHead"></span>
+        <span class="spacer"></span>
+        <button type="button" class="quiet" id="targetBtn"></button>
+      </div>
+      <div class="panel-body" style="padding:0">
+        <table class="trace" id="targetTable" hidden>
+          <tbody id="targetBody"></tbody>
+        </table>
+        <p class="note" id="targetEmpty"></p>
+      </div>
+    </section>
+
+    <!-- The answer of the last operation: a one-line verdict, the lines
+         that explain it, the output, and the raw answer on request. -->
+    <section class="panel" style="flex:1;min-height:220px;display:flex;flex-direction:column" aria-label="Result">
+      <div class="panel-head">
+        <span id="resultHead"></span>
+        <span class="badge" id="resultBadge"></span>
+        <span class="spacer"></span>
+        <label class="check"><input type="checkbox" id="rawToggle"><span id="lblRaw"></span></label>
+        <select id="opSel" aria-label="Operation"></select>
+      </div>
+      <div class="panel-body" id="opBody" style="padding:0;flex:1;overflow:auto">
+        <div id="resultView" class="result-view">
+          <ul class="problems" id="problemsList" hidden></ul>
+          <table class="trace" id="memoryTable" hidden>
+            <thead><tr><th class="name" id="lblMemAddress"></th><th id="lblMemValue"></th></tr></thead>
+            <tbody id="memoryBody"></tbody>
+          </table>
+          <pre class="output" id="outputPre" hidden></pre>
+          <p class="note" id="logNote"></p>
+          <pre class="json" id="resultPre" hidden></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- The runs of this computer, newest first: what was tried on which
+         project and how it ended. A row shows its record; a record with a
+         log shows the log's end. -->
+    <section class="panel history" aria-label="History">
+      <div class="panel-head">
+        <span id="historyHead"></span>
+        <span class="spacer"></span>
+        <button type="button" class="quiet" id="historyBtn"></button>
+      </div>
+      <div class="panel-body" style="padding:0">
+        <table class="trace history-table" id="historyTable" hidden>
+          <thead><tr><th id="histColTime"></th><th id="histColOp"></th><th id="histColProject"></th><th id="histColVerdict"></th><th></th></tr></thead>
+          <tbody id="historyBody"></tbody>
+        </table>
+        <p class="note" id="historyEmpty" hidden></p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<footer class="status" id="statusLine"></footer>
+
+<!-- About dialog: the version, the update sentence the engine wrote for
+     the current state, and the one action that state allows. -->
+<dialog class="dialog" id="aboutDialog">
+  <h2 id="aboutTitle">Jig</h2>
+  <p class="note" id="aboutVersion"></p>
+  <p class="note" id="aboutUpdate" role="status" aria-live="polite"></p>
+  <p class="path" id="aboutPath"></p>
+  <form method="dialog" id="aboutForm">
+    <div class="actions">
+      <button type="button" id="aboutCheckBtn"></button>
+      <button type="button" class="primary" id="aboutDownloadBtn"></button>
+      <span class="spacer"></span>
+      <button type="submit" id="aboutCloseBtn"></button>
+    </div>
+  </form>
+</dialog>
+
+<script src="/glaze/api.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
