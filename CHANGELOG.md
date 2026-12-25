@@ -1,0 +1,90 @@
+# Changelog
+
+All notable changes to Jig are documented here. Format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are
+semver.
+
+## [Unreleased]
+
+### Added
+
+- **IAR adapter** (`shared/engine/iar.rkt`): `iar_status`, `iar_build`
+  (`iarbuild -make|-build -log all`, error/warning counts and the
+  diagnostic lines, full log saved), `iar_flash` (the project's batch
+  debug settings prepared with `iarbuild -cspybat_cmds`, downloaded by
+  `cspybat --download_only` with the project's own probe and flash loader
+  settings) and `iar_read_memory` (a short batch session running a Jig
+  macro that prints the words). A missing build output is reported as
+  such before cspybat runs. `iar_run` downloads the image, sets an
+  optional breakpoint (`main`, `{file.c}.line.col` or an address) and
+  reports the PC where the target stopped — at the breakpoint or at the
+  time limit — in one batch session that releases the probe at the end.
+  The workbench has a matching "Run to breakpoint" form.
+- **Keil adapter** (`shared/engine/keil.rkt`): `keil_status`,
+  `keil_targets`, `keil_build` (`UV4.exe -b|-r -j0 -o log`, exit codes
+  as the µVision guide states them) and `keil_flash` (`UV4.exe -f`).
+- **Workbench**: one panel for every toolchain — pick a tool on the
+  left, see what it reports, build/flash/attach from the same forms;
+  results show a one-line verdict, the lines that explain it and the raw
+  answer on request. Project files are remembered per toolchain.
+
+### Added
+
+- **Run history**: every build, download, debug session and memory read
+  is kept in `<data dir>/history.jsonl` (newest last, bounded). Each
+  record carries the time, the operation, the project, the verdict, one
+  line of summary — the vendor's own words when it failed — and the log
+  that holds the full output. `history_list` reads it (by tool, a limit),
+  `log_tail` reads the end of a log by path; the workbench lists the last
+  runs and shows a record's log on click. Status and list calls are not
+  recorded.
+- **Real-tool acceptance** (`scripts/real-tools.rkt`): runs the operations
+  against the vendor tools installed on the machine — CCS's debug
+  service when the IDE is open, a real incremental IAR build and download
+  when a project is given — and prints PASS / FAIL / SKIP with the
+  vendor's own words. CI has none of these tools; this is run on a
+  machine that has them.
+
+### Fixed
+
+- **CCS client against the real IDE.** The HTTP layer was written against
+  an older `http-sendrecv` (Racket 9 changed its arguments, its header
+  format and its answer headers), the port was read from the first number
+  of the IDE's port file — the install directory's version — instead of
+  the debug server's own port, and the handshake lacked the
+  `Content-Type` the transport requires. Against the running IDE the
+  service now answers (`ccs_sessions`, `ccs_state`); a failed handshake
+  reports its cause next to the "enable AI support" hint.
+
+## [0.1.0] - 2026-12-24
+
+### Added
+
+- **Operation table** (`shared/engine/ops.rkt`): the one contract every
+  entry point is derived from — tool discovery, CCS status and IDE log
+  tail, headless build (`ccs-server-cli`), flash (`dslite`), debug
+  session launch, sessions, cores, connect, target state, memory reads,
+  disconnect, terminate. The command line (`keel/cli`) and the MCP
+  server (`mcp-stdio`) are thin adapters over it.
+- **CCS adapter** (`shared/engine/ccs.rkt`): locates the installation,
+  the IDE's debug service (port file under `%TEMP%\ccs-ai`) and the IDE
+  log; speaks MCP over streamable HTTP to the IDE's debug server
+  (initialize, session header, SSE or JSON replies); registers a
+  `jig-attach` launch configuration when a `.ccxml` is given and judges
+  success by a new session appearing. A failed launch answers with the
+  IDE log lines written during the attempt.
+- **Tool discovery** (`shared/engine/discover.rkt`): the vendor host
+  table (CCS, IAR, Keil, csolution, GCC, J-Link, OpenOCD — which systems
+  each exists on) and what is installed here; scanning uses
+  `directory-list` because `file/glob` cannot match a wildcard in a
+  parent segment of a Windows path.
+- **Desktop app** (glaze line): a first-slice workbench window (tools on
+  this computer, CCS state, build/flash/debug actions, raw operation
+  results), bilingual strings, About dialog with the update entry.
+- **Release infrastructure** (family "infrastructure first" kit): signed
+  update engine and routes, `release.yml` that refuses to release
+  without the signing key, version consistency checks, update manifest
+  and feed verification scripts.
+- **Tests**: engine unit tests against a fake CCS service (no probe, no
+  board), operation-table / CLI / MCP contract tests, native-UI
+  acceptance script (`verify.rkt`).
