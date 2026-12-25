@@ -24,6 +24,15 @@ semver.
   results show a one-line verdict, the lines that explain it and the raw
   answer on request. Project files are remembered per toolchain.
 
+### Added
+
+- **Real-tool acceptance** (`scripts/real-tools.rkt`): runs the operations
+  against the vendor tools installed on the machine — CCS's debug
+  service when the IDE is open, a real incremental IAR build and download
+  when a project is given — and prints PASS / FAIL / SKIP with the
+  vendor's own words. CI has none of these tools; this is run on a
+  machine that has them.
+
 ### Fixed
 
 - **CCS client against the real IDE.** The HTTP layer was written against

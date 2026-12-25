@@ -35,6 +35,8 @@ racket verify.rkt
 bash scripts/check-release-version.sh
 ```
 
+单元测试只对着假进程和假服务跑，CI 机器上没有厂商工具。厂商工具的真实证据来自装了它们的机器：`racket scripts/real-tools.rkt [工程.ewp]`（有 CCS 开着就查调试服务，有 IAR 就真实编译并尝试下载，没装的报 SKIP）。改了适配器就在 Windows 开发机上跑一次，把结果写进 PR。
+
 ## 本仓不变式
 
 - 操作表是唯一 agent 面：CLI 与 MCP 从它生成，不写第三个入口。
