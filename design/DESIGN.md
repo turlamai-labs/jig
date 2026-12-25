@@ -33,7 +33,18 @@ Measured on a 150 % display at 1440×900 (CSS viewport ≈ 945 px):
 | ccs-status, iar-status, keil-status | pass |
 | log-tail (5 lines of the IDE log) | pass |
 | err-arg / err-path (bad call, missing file never reaches a tool) | pass |
+| history (the failed flash call is listed with its verdict) | pass |
 | capture | pass |
+
+### Run history panel (2026-12-25)
+
+A fourth panel under the result, `section.panel.history` (max-height 240 px,
+its own scroll): one `table.trace.history-table` row per recorded run —
+time, operation, project, verdict, one-line summary — newest first, the
+last 20. The vendor's own words are the summary when a run failed. A
+row click shows the record; a record that names a log shows the end of
+that log (`log_tail`) in the result panel. Empty state: one `.note` line.
+Tokens: `.panel`, `table.trace`, `td.ok` / `td.err`, `button.quiet`.
 
 Layout: tool cards in the left column select the toolchain; the action
 forms below it are shared, fields that belong to one toolchain carry
