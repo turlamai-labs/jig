@@ -167,6 +167,14 @@
            (raise-jig-error 'err-iar-target (hash "exit" (hash-ref r 'exit) "output" (hash-ref r 'output))))
          r)))
 
+(define (handler/iar-run input)
+  (run (lambda ()
+         (iar-run (hash-ref input "project")
+                  (opt input "configuration" "Debug")
+                  (opt input "breakpoint" #f)
+                  (opt input "timeoutSeconds" 10)
+                  (opt input "image" #f)))))
+
 (define (handler/iar-read-memory input)
   (run (lambda ()
          (iar-read-memory (hash-ref input "project")
@@ -220,7 +228,7 @@
 ;; about a run.
 (define recorded-ops
   '(ccs_build ccs_flash ccs_debug_launch ccs_read_memory ccs_terminate
-    iar_build iar_flash iar_read_memory keil_build keil_flash))
+    iar_build iar_flash iar_run iar_read_memory keil_build keil_flash))
 
 (define (op name parameters description permission handler)
   (make-operation name parameters Value error-codes
@@ -302,6 +310,13 @@
                                 (option 'image String))
         "Read target memory through a short C-SPY batch session of an IAR project: address as text (0x20000000), byte count (64 by default, rounded to words). The session ends by itself."
         'read handler/iar-read-memory)
+    (op 'iar_run (list (schema-parameter 'project String)
+                       (option 'configuration String)
+                       (option 'breakpoint String)
+                       (option 'timeoutSeconds Int64)
+                       (option 'image String))
+        "Run the image of an IAR project in one C-SPY batch session and report where the target stopped. breakpoint is a C-SPY location (a function such as main, \"{file.c}.line.col\", or an address); without one the target runs until the time limit (timeoutSeconds, 10 by default). The answer says breakpoint or timeout and the PC; the session releases the probe when it ends."
+        'write handler/iar-run)
     (op 'keil_status '()
         "State of Keil µVision on this computer: install root and whether UV4.exe exists. µVision exists on Windows only."
         'read handler/keil-status)

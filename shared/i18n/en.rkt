@@ -122,6 +122,13 @@
    'phrase-done "~a finished in ~a s."
    'phrase-failed "~a failed: ~a"
    'phrase-warnings-only "Built with warnings in ~a s."
+   'action-run "Run to breakpoint"
+   'label-breakpoint "Breakpoint (function, file.line or address)"
+   'label-timeout "Time limit (s)"
+   'note-iar-run "Downloads the image and runs it in one batch session; the session ends where the target stops and releases the probe."
+   'phrase-run-break "Stopped at ~a (breakpoint) in ~a s."
+   'phrase-run-timeout "Ran ~a s, stopped at ~a (time limit)."
+   'phrase-run-stopped "Stopped at ~a in ~a s."
 
    ;; ---- errors (keys are the stable codes the agent faces report) ----
    'err-arg "The arguments do not name a target or a configuration."

@@ -47,7 +47,7 @@
 ;; a probe without a powered target.
 (define (probe-absent? detail)
   (and (string? detail)
-       (regexp-match? #px"(?i:probe not found|no probe|did not power up|could not connect|emulator)" detail)))
+       (regexp-match? #px"(?i:probe not found|no probe|did not power up|could not connect|cannot open connection|failed connecting|emulator)" detail)))
 
 (define-values (iar-project ccxml image)
   (command-line
@@ -125,10 +125,23 @@
                               (report "FAIL" "IAR download" (format "~a" (hash-ref d 'output d)))))]
                        [exn:fail? (lambda (e) (report "FAIL" "IAR download" (exn-message e)))])
          (define r (iar-flash iar-project configuration))
-         (if (and (not (hash-ref r 'ok?)) (probe-absent? (format "~a" (hash-ref r 'output))))
-             (report "SKIP" "IAR download" (format "no probe or target attached: ~a" (string-trim (hash-ref r 'output))))
-             (report (if (hash-ref r 'ok?) "PASS" "FAIL") "IAR download"
-                     (format "exit ~a: ~a" (hash-ref r 'exit) (hash-ref r 'output))))))]))
+         (define gone (and (not (hash-ref r 'ok?)) (probe-absent? (format "~a" (hash-ref r 'output)))))
+         (when gone (report "SKIP" "IAR download" (format "no probe or target attached: ~a" (string-trim (hash-ref r 'output)))))
+         (unless gone
+           (report (if (hash-ref r 'ok?) "PASS" "FAIL") "IAR download"
+                   (format "exit ~a: ~a" (hash-ref r 'exit) (hash-ref r 'output)))))
+       (with-handlers ([exn:fail:jig?
+                        (lambda (e)
+                          (define d (exn:fail:jig-detail e))
+                          (if (probe-absent? (format "~a" (hash-ref d 'output d)))
+                              (report "SKIP" "IAR run" "no probe attached")
+                              (report "FAIL" "IAR run" (format "~a" (hash-ref d 'output d)))))]
+                       [exn:fail? (lambda (e) (report "FAIL" "IAR run" (exn-message e)))])
+         (define r (iar-run iar-project configuration "main" 10))
+         (report "PASS" "IAR run"
+                 (format "~a at ~a in ~a s"
+                         (hash-ref r 'state) (hash-ref r 'pc) (hash-ref r 'seconds)))))
+]))
 
 (newline)
 (printf "~a~n" (if (zero? failures) "ALL PASS" (format "~a FAILED" failures)))

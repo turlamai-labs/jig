@@ -53,6 +53,7 @@ racket app/cli.rkt ccs_log_tail lines=80
 racket app/cli.rkt iar_build project=/path/to/demo.ewp configuration=Debug
 racket app/cli.rkt iar_flash project=/path/to/demo.ewp configuration=Debug
 racket app/cli.rkt iar_read_memory project=/path/to/demo.ewp address=0x20000000 bytes=64
+racket app/cli.rkt iar_run project=/path/to/demo.ewp breakpoint=main timeoutSeconds=10
 racket app/cli.rkt keil_targets project=/path/to/demo.uvprojx
 racket app/cli.rkt keil_build project=/path/to/demo.uvprojx target=Flash
 racket app/cli.rkt keil_flash project=/path/to/demo.uvprojx target=Flash

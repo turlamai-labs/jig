@@ -205,7 +205,14 @@
                         "--flash_loader\n")))))
      (fake-result (format "Generated ~a.cspy.bat" stem))]
     [(member "--download_only" cmd) (fake-result "" "Downloading file...\nDownload completed\n")]
-    [(string-prefix? (list-ref cmd 4) "--macro=")
+    [(and (findf (lambda (a) (string-prefix? a "--timeout=")) cmd)
+          (findf (lambda (a) (string-prefix? a "--macro=")) cmd))
+     (define with-break (not (not (index-of cmd "--timeout=5000"))))
+     (fake-result (string-append "JIG_START pc=8003354\n"
+                                 (if with-break "JIG_BREAK id=1\n" "")
+                                 "JIG_STOPPED pc=80016f0\n")
+                  (if with-break "" "Execution time limit exceeded: 30400 (max 3000)\n"))]
+    [(findf (lambda (a) (string-prefix? a "--macro=")) cmd)
      (fake-result "JIG_MEM_BEGIN\n0x20000000: 0x12345678\n0x20000004: 0xDEADBEEF\nJIG_MEM_END\n")]
     [else (fake-result (string-append "IAR Command Line Build Utility V9.70.2\n"
                                      "Building configuration: demo - Debug\n"
@@ -237,6 +244,20 @@
   (with-handlers ([exn:fail:jig? (lambda (e) (check-equal? (exn:fail:jig-key e) 'err-iar-no-image))])
     (iar-cspybat-command (path->string iar-project) "Debug"))
   (with-output-to-file (build-path sandbox "demo.out") #:exists 'replace (lambda () (void)))
+
+  ;; A run session: setup, then the stop callback's PC. With a breakpoint
+  ;; the state is "breakpoint"; cspybat's own limit makes it "timeout".
+  (set! iar-calls '())
+  (define ran (iar-run (path->string iar-project) "Debug" "main" 5))
+  (check-true (hash-ref ran 'ok?))
+  (check-equal? (hash-ref ran 'state) "breakpoint")
+  (check-equal? (hash-ref ran 'pc) "0x80016f0")
+  (define run-cmd (findf (lambda (c) (findf (lambda (a) (string-prefix? a "--macro=")) c)) iar-calls))
+  (check-not-false (member "--timeout=5000" run-cmd))
+  (define macro-text (file->string (substring (findf (lambda (a) (string-prefix? a "--macro=")) run-cmd) 8)))
+  (check-true (string-contains? macro-text "__setCodeBreak(\"main\", 0, \"1\", \"TRUE\", \"\");"))
+  (define timed (iar-run (path->string iar-project) "Debug" #f 3))
+  (check-equal? (hash-ref timed 'state) "timeout")
 
   (define memory (iar-read-memory (path->string iar-project) "Debug" "0x20000000" 8))
   (check-equal? (hash-ref memory 'bytes) 8)

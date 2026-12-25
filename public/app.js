@@ -165,6 +165,10 @@ function applyStaticText() {
   $('lblAddress').textContent = t('label-address');
   $('lblBytes').textContent = t('label-bytes');
   $('memNote').textContent = t('note-ccs-memory');
+  $('runBtn').textContent = t('action-run');
+  $('lblBreak').textContent = t('label-breakpoint');
+  $('lblTimeout').textContent = t('label-timeout');
+  $('runNote').textContent = t('note-iar-run');
   $('actionsHead').textContent = t('section-actions');
   $('resultHead').textContent = t('section-result');
   $('lblRaw').textContent = t('label-raw');
@@ -300,7 +304,8 @@ function selectTool(name) {
   var hasAdapter = known && tl && tl.path;
   $('buildForm').style.display = known ? '' : 'none';
   $('flashForm').style.display = known ? '' : 'none';
-  ['buildBtn', 'rebuildBtn', 'targetsBtn', 'flashBtn', 'debugBtn', 'sessionsBtn', 'logBtn', 'connectBtn', 'memBtn']
+  $('runForm').style.display = name === 'iar' ? '' : 'none';
+  ['buildBtn', 'rebuildBtn', 'targetsBtn', 'flashBtn', 'debugBtn', 'sessionsBtn', 'logBtn', 'connectBtn', 'memBtn', 'runBtn']
     .forEach(function (id) { $(id).disabled = !hasAdapter; });
   $('toolTitle').textContent = tl ? (tl.vendor + ' ' + tl.name + (tl.version ? ' ' + tl.version : '')) : name;
   renderTools();
@@ -347,6 +352,13 @@ function flash() {
   }
   if (active === 'iar') return runOp('iar_flash', { project: project, configuration: config, image: image || undefined });
   return runOp('keil_flash', { project: project, target: config || undefined });
+}
+
+function runToBreakpoint() {
+  var breakText = $('runBreak').value.trim();
+  var limit = Number($('runTimeout').value) || 10;
+  return runOp('iar_run', { project: currentProject(), configuration: $('buildConfig').value.trim() || 'Debug',
+                            breakpoint: breakText || undefined, timeoutSeconds: limit });
 }
 
 function readMemory() {
@@ -464,6 +476,13 @@ function renderValue(name, r) {
     else showOutput(JSON.stringify(r, null, 2));
     return;
   }
+  if (name === 'iar_run') {
+    var phrase = r.state === 'breakpoint' ? 'phrase-run-break' : (r.state === 'timeout' ? 'phrase-run-timeout' : 'phrase-run-stopped');
+    badge(true, fmt(phrase, r.pc || '?', r.seconds || 0));
+    showOutput(r.output);
+    showLog(r.log);
+    return;
+  }
   if (name === 'ccs_log_tail' || name === 'log_tail') {
     badge(true, (r.lines || []).length + ' ' + t('section-log'));
     showOutput((r.lines || []).join('\n'));
@@ -575,6 +594,7 @@ function boot() {
   $('sessionsBtn').addEventListener('click', listSessions);
   $('logBtn').addEventListener('click', function () { runOp('ccs_log_tail', { lines: 80 }); });
   $('memoryForm').addEventListener('submit', function (ev) { ev.preventDefault(); readMemory(); });
+  $('runForm').addEventListener('submit', function (ev) { ev.preventDefault(); runToBreakpoint(); });
   $('connectBtn').addEventListener('click', function () {
     var session = $('memSession').value;
     if (!session) { setStatus(t('note-ccs-memory'), true); return; }

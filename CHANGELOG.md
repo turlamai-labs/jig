@@ -15,7 +15,11 @@ semver.
   `cspybat --download_only` with the project's own probe and flash loader
   settings) and `iar_read_memory` (a short batch session running a Jig
   macro that prints the words). A missing build output is reported as
-  such before cspybat runs.
+  such before cspybat runs. `iar_run` downloads the image, sets an
+  optional breakpoint (`main`, `{file.c}.line.col` or an address) and
+  reports the PC where the target stopped — at the breakpoint or at the
+  time limit — in one batch session that releases the probe at the end.
+  The workbench has a matching "Run to breakpoint" form.
 - **Keil adapter** (`shared/engine/keil.rkt`): `keil_status`,
   `keil_targets`, `keil_build` (`UV4.exe -b|-r -j0 -o log`, exit codes
   as the µVision guide states them) and `keil_flash` (`UV4.exe -f`).

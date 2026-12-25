@@ -35,7 +35,7 @@
                 "ccs_flash" "ccs_log_tail" "ccs_read_memory" "ccs_sessions" "ccs_state"
                 "ccs_status" "ccs_terminate"
                 "history_list"
-                "iar_build" "iar_flash" "iar_read_memory" "iar_status"
+                "iar_build" "iar_flash" "iar_read_memory" "iar_run" "iar_status"
                 "keil_build" "keil_flash" "keil_status" "keil_targets"
                 "log_tail" "tools_list"))
 
@@ -138,7 +138,7 @@
 (define listing (cli "--help"))
 (check-equal? (car listing) 0)
 (check-equal? (hash-ref (cdr listing) 'program) "jig")
-(check-equal? (length (hash-ref (cdr listing) 'operations)) 23)
+(check-equal? (length (hash-ref (cdr listing) 'operations)) 24)
 
 ;; ---- MCP: the real server over pipes ---------------------------------------
 
@@ -179,7 +179,7 @@
 (send! (hasheq 'jsonrpc "2.0" 'method "notifications/initialized" 'params (hasheq)))
 
 (define listed (request "tools/list" (hasheq)))
-(check-equal? (length (hash-ref (hash-ref listed 'result) 'tools)) 23)
+(check-equal? (length (hash-ref (hash-ref listed 'result) 'tools)) 24)
 
 ;; The same answer the CLI gives: tools discovered on this computer.
 (define via-mcp (string->jsexpr (result-text (request "tools/call"

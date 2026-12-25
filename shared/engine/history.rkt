@@ -85,6 +85,7 @@
              (~r (get "seconds" 0) #:precision '(= 1)))]
     [(has "bytes") (format "~a byte(s)" (get "bytes"))]
     [(and (has "output") (non-empty-string? (get "output" ""))) (short (get "output"))]
+    [(has "pc") (format "~a at ~a" (get "state") (get "pc"))]
     [(has "state") (format "target ~a" (get "state"))]
     [(has "sessions") (format "~a session(s)" (length (get "sessions")))]
     [else ""]))

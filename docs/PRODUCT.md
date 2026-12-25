@@ -45,12 +45,14 @@ delivery is a thin adapter over it.
    operations (build, flash, attach, memory); the target view with a
    build/flash history and the prototype round remain open.
 3. **IAR adapter.** Delivered: `iar_*` over `iarbuild`/`cspybat`. A real
-   project builds headless (incremental build, 0 errors) and the download
-   reaches cspybat, which reports the probe it cannot find; the memory
-   read is verified on its failure path only. **Keil** has an adapter
-   (`keil_*` over `UV4.exe`, tested against a fake process) but is
-   deferred until a project needs it; `csolution` (MDK v6) is a later
-   slice. CCS and IAR come first.
+   project builds headless (incremental build, 0 errors); the download and
+   the run-to-breakpoint session reach cspybat, which stops at the probe
+   it cannot find. The macro language of the run and memory sessions
+   (setup, `__setCodeBreak`, the stop callback, `__abortLaunch`) was
+   checked on IAR's simulator; the success paths on a board are open.
+   **Keil** has an adapter (`keil_*` over `UV4.exe`, tested against a
+   fake process) but is deferred until a project needs it; `csolution`
+   (MDK v6) is a later slice. CCS and IAR come first.
 4. **Probe tools** (J-Link, OpenOCD) for targets that have no vendor IDE.
 
 ## Measured against

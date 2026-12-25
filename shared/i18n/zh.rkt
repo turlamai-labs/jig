@@ -121,6 +121,13 @@
    'phrase-done "~a 完成，用时 ~a 秒。"
    'phrase-failed "~a 失败：~a"
    'phrase-warnings-only "编译完成（有警告），用时 ~a 秒。"
+   'action-run "运行到断点"
+   'label-breakpoint "断点（函数、文件.行或地址）"
+   'label-timeout "时限（秒）"
+   'note-iar-run "下载镜像并在一次批处理会话里运行；目标停下时会话结束并释放探针。"
+   'phrase-run-break "在 ~a 停下（断点），用时 ~a 秒。"
+   'phrase-run-timeout "到时限停下，PC 为 ~a，用时 ~a 秒。"
+   'phrase-run-stopped "在 ~a 停下，用时 ~a 秒。"
 
    ;; ---- 错误（键位即 Agent 入口返回的稳定错误码）----
    'err-arg "参数里既没有目标配置，也没有调试配置名。"
