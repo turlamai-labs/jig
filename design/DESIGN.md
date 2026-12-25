@@ -66,10 +66,25 @@ Measured on a 150 % display at 1440×900 (CSS viewport ≈ 945 px):
 
 Capture: `racket verify.rkt` prints the screenshot path.
 
-## Open design questions (prototype round)
+## Target panel (2026-12-25)
 
-- How the target view shows sessions, cores and memory reads next to
-  the build/flash history.
+Resolves the open question "how the target view shows sessions, cores
+and memory reads next to the build/flash history": a panel between
+the actions and the result, `section#targetPanel`,
+one `table.trace` row per fact — `td.name` the label, the next cell the
+value as the operation returned it (cut at 120 characters). Facts are
+set by the operation that learned them and never inferred: CCS
+`ccs_sessions` (session ids and names), `ccs_connect` (core and
+session), `ccs_state` (the service's answer), a memory read (address
+and bytes); IAR `iar_run` (state, PC) and `iar_read_memory`. Each
+toolchain keeps its own facts; the panel shows the selected one.
+`ccs_disconnect` / `ccs_terminate` drop the connection facts. The
+refresh button runs `ccs_sessions` for CCS and only names the batch
+rule for IAR. Empty state: one `.note` line, different for IAR.
+Tokens: `.panel`, `table.trace`, `td.name`, `button.quiet`, `.note`.
+
+## Open design questions (later rounds)
+
 - Whether the raw JSON pane stays as a developer affordance or moves
   behind a toggle.
 - How a failed launch presents the IDE log lines (inline list vs. the

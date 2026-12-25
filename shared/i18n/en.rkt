@@ -129,6 +129,15 @@
    'phrase-run-break "Stopped at ~a (breakpoint) in ~a s."
    'phrase-run-timeout "Ran ~a s, stopped at ~a (time limit)."
    'phrase-run-stopped "Stopped at ~a in ~a s."
+   'target-none "Nothing seen on the target yet. Attach, read or run and the answer shows up here."
+   'note-target-iar "IAR runs one batch session per action; the last stop and the last memory read are kept here."
+   'target-sessions "Debug sessions"
+   'target-connected "Connected core"
+   'target-state "Target state"
+   'target-pc "PC"
+   'target-last-run "Last run"
+   'target-memory "Last memory read"
+   'target-memory-at "~a, ~a bytes"
 
    ;; ---- errors (keys are the stable codes the agent faces report) ----
    'err-arg "The arguments do not name a target or a configuration."

@@ -58,7 +58,7 @@ function runOp(name, params) {
   $('resultPre').textContent = '';
   return api('op', { name: name, params: params || {} }).then(function (r) {
     $('resultPre').textContent = JSON.stringify(r, null, 2);
-    if (r.ok) { renderValue(name, r.result); setStatus(name + ' ok'); loadHistory(); return r.result; }
+    if (r.ok) { renderValue(name, r.result, params); setStatus(name + ' ok'); loadHistory(); return r.result; }
     renderError(name, r);
     setStatus(r.code + ': ' + (r.message || ''), true);
     throw r;
@@ -169,6 +169,8 @@ function applyStaticText() {
   $('lblBreak').textContent = t('label-breakpoint');
   $('lblTimeout').textContent = t('label-timeout');
   $('runNote').textContent = t('note-iar-run');
+  $('targetHead').textContent = t('section-target');
+  $('targetBtn').textContent = t('action-refresh-history');
   $('actionsHead').textContent = t('section-actions');
   $('resultHead').textContent = t('section-result');
   $('lblRaw').textContent = t('label-raw');
@@ -310,6 +312,7 @@ function selectTool(name) {
   $('toolTitle').textContent = tl ? (tl.vendor + ' ' + tl.name + (tl.version ? ' ' + tl.version : '')) : name;
   renderTools();
   $('toolDetail').textContent = tl ? tl.note : '';
+  renderTarget();
   return loadStatus().catch(function () { /* status says */ });
 }
 
@@ -384,8 +387,54 @@ function listSessions() {
       sel.appendChild(o);
     });
     if (!(sessions || []).length) setStatus(t('note-no-sessions'));
+    setTarget('ccs', [{ k: t('target-sessions'), v: (sessions || []).length ? (sessions || []).map(function (s) { return s.id + ' ' + (s.name || ''); }).join(', ') : t('target-none') }]
+      .concat((TARGET.ccs || []).filter(function (f) { return f.k !== t('target-sessions'); })));
     return sessions;
   });
+}
+
+// ---- target view --------------------------------------------------------------------
+// What the last operations saw on the target, per toolchain. A fact is
+// {k, v}; it is set by the operation that learned it, never inferred.
+var TARGET = { ccs: [], iar: [], keil: [] };
+
+function setTarget(tool, facts) {
+  TARGET[tool] = facts || [];
+  renderTarget();
+}
+
+function addTarget(tool, fact) {
+  var facts = (TARGET[tool] || []).filter(function (f) { return f.k !== fact.k; });
+  setTarget(tool, facts.concat([fact]));
+}
+
+function shortValue(v) {
+  var text = (typeof v === 'string') ? v : JSON.stringify(v);
+  if (text === undefined) text = String(v);
+  return text.length > 120 ? text.slice(0, 117) + '...' : text;
+}
+
+function renderTarget() {
+  var facts = TARGET[active] || [];
+  var body = $('targetBody');
+  body.textContent = '';
+  $('targetTable').hidden = facts.length === 0;
+  $('targetEmpty').hidden = facts.length > 0;
+  $('targetEmpty').textContent = active === 'iar' ? t('note-target-iar') : t('target-none');
+  facts.forEach(function (f) {
+    var tr = document.createElement('tr');
+    var k = document.createElement('td'); k.className = 'name'; k.textContent = f.k;
+    var v = document.createElement('td'); v.textContent = shortValue(f.v);
+    tr.appendChild(k); tr.appendChild(v);
+    body.appendChild(tr);
+  });
+}
+
+function targetRefresh() {
+  if (active === 'iar') { setStatus(t('note-target-iar')); return Promise.resolve(); }
+  if (active === 'ccs') return runOp('ccs_sessions', {});
+  setStatus(t('note-keil-windows'));
+  return Promise.resolve();
 }
 
 // ---- result rendering ----------------------------------------------------------------
@@ -450,7 +499,7 @@ function showMemory(words) {
 function round(seconds) { return seconds === undefined ? '—' : (Math.round(seconds * 10) / 10); }
 
 // The one-line verdict and the lines that explain it, per operation.
-function renderValue(name, r) {
+function renderValue(name, r, params) {
   resetResult();
   var ok = r && (r['ok?'] !== false);
   if (name === 'ccs_build' || name === 'iar_build' || name === 'keil_build') {
@@ -474,6 +523,20 @@ function renderValue(name, r) {
     badge(ok, fmt('phrase-done', t('section-memory'), round(r.seconds)));
     if (r.words) showMemory(r.words);
     else showOutput(JSON.stringify(r, null, 2));
+    addTarget(name === 'iar_read_memory' ? 'iar' : 'ccs',
+              { k: t('target-memory'), v: fmt('target-memory-at', r.address || ((r.words || [])[0] || {}).address || '?', r.bytes || (r.words || []).length * 4) });
+    return;
+  }
+  if (name === 'ccs_connect') {
+    addTarget('ccs', { k: t('target-connected'), v: params.coreId + ' / ' + params.sessionId });
+    badge(true, fmt('phrase-done', name, ''));
+    showOutput(JSON.stringify(r, null, 2));
+    return;
+  }
+  if (name === 'ccs_state') {
+    addTarget('ccs', { k: t('target-state'), v: r });
+    badge(true, fmt('phrase-done', name, ''));
+    showOutput(JSON.stringify(r, null, 2));
     return;
   }
   if (name === 'iar_run') {
@@ -481,6 +544,8 @@ function renderValue(name, r) {
     badge(true, fmt(phrase, r.pc || '?', r.seconds || 0));
     showOutput(r.output);
     showLog(r.log);
+    addTarget('iar', { k: t('target-last-run'), v: fmt(phrase, r.pc || '?', r.seconds || 0) });
+    addTarget('iar', { k: t('target-pc'), v: r.pc || '?' });
     return;
   }
   if (name === 'ccs_log_tail' || name === 'log_tail') {
@@ -499,7 +564,8 @@ function renderValue(name, r) {
     showOutput((r || []).map(function (s) { return s.id + '  ' + (s.name || ''); }).join('\n'));
     return;
   }
-  if (name === 'ccs_connect' || name === 'ccs_state' || name === 'ccs_disconnect' || name === 'ccs_terminate') {
+  if (name === 'ccs_disconnect' || name === 'ccs_terminate') {
+    setTarget('ccs', (TARGET.ccs || []).filter(function (f) { return f.k !== t('target-connected') && f.k !== t('target-state'); }));
     badge(true, fmt('phrase-done', name, ''));
     showOutput(JSON.stringify(r, null, 2));
     return;
@@ -595,6 +661,7 @@ function boot() {
   $('logBtn').addEventListener('click', function () { runOp('ccs_log_tail', { lines: 80 }); });
   $('memoryForm').addEventListener('submit', function (ev) { ev.preventDefault(); readMemory(); });
   $('runForm').addEventListener('submit', function (ev) { ev.preventDefault(); runToBreakpoint(); });
+  $('targetBtn').addEventListener('click', targetRefresh);
   $('connectBtn').addEventListener('click', function () {
     var session = $('memSession').value;
     if (!session) { setStatus(t('note-ccs-memory'), true); return; }

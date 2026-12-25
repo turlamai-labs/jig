@@ -128,6 +128,15 @@
    'phrase-run-break "在 ~a 停下（断点），用时 ~a 秒。"
    'phrase-run-timeout "到时限停下，PC 为 ~a，用时 ~a 秒。"
    'phrase-run-stopped "在 ~a 停下，用时 ~a 秒。"
+   'target-none "目标上还没有任何记录。连接、读内存或运行后，结果显示在这里。"
+   'note-target-iar "IAR 每个动作都是一次批处理会话；最近一次停下和读内存的结果保留在这里。"
+   'target-sessions "调试会话"
+   'target-connected "已连接内核"
+   'target-state "目标状态"
+   'target-pc "PC"
+   'target-last-run "最近一次运行"
+   'target-memory "最近一次读内存"
+   'target-memory-at "~a，~a 字节"
 
    ;; ---- 错误（键位即 Agent 入口返回的稳定错误码）----
    'err-arg "参数里既没有目标配置，也没有调试配置名。"

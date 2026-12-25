@@ -166,6 +166,23 @@
       </div>
     </section>
 
+    <!-- The target as the last operations saw it: sessions, the core
+         connected, the last stop, the last memory read. Nothing here is
+         guessed; an action on the toolchain updates it. -->
+    <section class="panel" id="targetPanel" aria-label="Target">
+      <div class="panel-head">
+        <span id="targetHead"></span>
+        <span class="spacer"></span>
+        <button type="button" class="quiet" id="targetBtn"></button>
+      </div>
+      <div class="panel-body" style="padding:0">
+        <table class="trace" id="targetTable" hidden>
+          <tbody id="targetBody"></tbody>
+        </table>
+        <p class="note" id="targetEmpty"></p>
+      </div>
+    </section>
+
     <!-- The answer of the last operation: a one-line verdict, the lines
          that explain it, the output, and the raw answer on request. -->
     <section class="panel" style="flex:1;min-height:220px;display:flex;flex-direction:column" aria-label="Result">
