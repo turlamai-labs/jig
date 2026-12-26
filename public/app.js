@@ -227,7 +227,7 @@ function renderTools() {
 // Status metrics of the selected toolchain: what is installed and what
 // the tool reports right now.
 function statusOp(name) {
-  return { ccs: 'ccs_status', iar: 'iar_status', keil: 'keil_status',
+  return { ccs: 'ccs_status', iar: 'iar_status', keil: 'keil_status', csolution: 'csolution_status',
            jlink: 'jlink_status', openocd: 'openocd_status' }[name] || null;
 }
 
@@ -274,6 +274,11 @@ function renderStatus(name, st) {
     metric('openocd', st.flash);
     service.textContent = '';
     $('toolNote').textContent = st.root ? t('note-probe') : t('phrase-missing-tool').replace('~a', 'OpenOCD');
+  } else if (name === 'csolution') {
+    metric('cbuild', st['headless-build']);
+    metric('pyocd', st.flash);
+    service.textContent = '';
+    $('toolNote').textContent = st.root ? t('note-csolution') : t('phrase-missing-tool').replace('~a', 'csolution');
   } else if (name === 'keil') {
     metric('UV4.exe', st['headless-build']);
     service.textContent = '';
@@ -306,8 +311,9 @@ function selectTool(name) {
     el.style.display = (!known || forTools.indexOf(name) >= 0) ? '' : 'none';
   });
   var lblConfig = $('lblConfig');
-  lblConfig.textContent = name === 'keil' ? t('label-target') : t('label-configuration');
-  $('buildConfig').value = name === 'ccs' ? 'Release' : 'Debug';
+  lblConfig.textContent = (name === 'keil' || name === 'csolution') ? t('label-target') : t('label-configuration');
+  $('buildConfig').value = name === 'ccs' ? 'Release' : (name === 'csolution' ? '' : 'Debug');
+  $('lblProject').textContent = name === 'csolution' ? t('label-solution-file') : t('label-project-file');
   $('buildProject').value = remember(name);
   $('flashImage').value = '';
   $('flashCcxml').value = remember(name + ':ccxml');
@@ -318,7 +324,7 @@ function selectTool(name) {
   var hasAdapter = known && tl && tl.path;
   $('buildForm').style.display = (known && !probe) ? '' : 'none';
   $('flashForm').style.display = known ? '' : 'none';
-  $('lblImage').textContent = probe ? t('label-image') : t('label-image-optional');
+  $('lblImage').textContent = probe ? t('label-image') : (name === 'csolution' ? t('label-run-file') : t('label-image-optional'));
   $('probeNote').textContent = t('note-probe');
   $('lblDevice').textContent = t('label-device');
   $('lblMemDevice').textContent = t('label-device');
@@ -364,6 +370,7 @@ function build(mode) {
   var config = $('buildConfig').value.trim() || (active === 'ccs' ? 'Release' : 'Debug');
   if (active === 'ccs') return runOp('ccs_build', { project: project, configuration: config });
   if (active === 'iar') return runOp('iar_build', { project: project, configuration: config, mode: mode || $('buildMode').value });
+  if (active === 'csolution') return runOp('csolution_build', { solution: project, target: config || undefined, mode: mode || 'build' });
   return runOp('keil_build', { project: project, target: config, mode: mode || 'build' });
 }
 
@@ -385,6 +392,10 @@ function flash() {
     if (!image) { setStatus(t('note-need-image'), true); return Promise.reject(); }
     return runOp('openocd_flash', { image: image, interface: $('ocdInterface').value.trim(), target: $('ocdTarget').value.trim(),
                                     address: $('probeAddress').value.trim() || undefined, searchDir: $('ocdDir').value.trim() || undefined });
+  }
+  if (active === 'csolution') {
+    if (!image) { setStatus(t('note-need-run-file'), true); return Promise.reject(); }
+    return runOp('pyocd_flash', { runFile: image });
   }
   return runOp('keil_flash', { project: project, target: config || undefined });
 }
@@ -538,7 +549,7 @@ function round(seconds) { return seconds === undefined ? '—' : (Math.round(sec
 function renderValue(name, r, params) {
   resetResult();
   var ok = r && (r['ok?'] !== false);
-  if (name === 'ccs_build' || name === 'iar_build' || name === 'keil_build') {
+  if (name === 'ccs_build' || name === 'iar_build' || name === 'keil_build' || name === 'csolution_build') {
     if (r['ok?']) {
       badge(true, r.warnings ? fmt('phrase-warnings-only', round(r.seconds)) : fmt('phrase-build-ok', round(r.seconds), r.errors || 0, r.warnings || 0));
     } else {
@@ -549,7 +560,7 @@ function renderValue(name, r, params) {
     showLog(r.log);
     return;
   }
-  if (name === 'ccs_flash' || name === 'iar_flash' || name === 'keil_flash' || name === 'jlink_flash' || name === 'openocd_flash') {
+  if (name === 'ccs_flash' || name === 'iar_flash' || name === 'keil_flash' || name === 'jlink_flash' || name === 'openocd_flash' || name === 'pyocd_flash') {
     badge(ok, ok ? fmt('phrase-flash-ok', round(r.seconds)) : fmt('phrase-flash-failed', r.exit));
     showOutput(r.output);
     showLog(r.log);
@@ -606,7 +617,7 @@ function renderValue(name, r, params) {
     showOutput(JSON.stringify(r, null, 2));
     return;
   }
-  if (name === 'keil_targets') {
+  if (name === 'keil_targets' || name === 'csolution_targets') {
     badge(true, (r.targets || []).join(', '));
     showOutput((r.targets || []).join('\n'));
     return;
@@ -683,6 +694,7 @@ function boot() {
   $('buildForm').addEventListener('submit', function (ev) { ev.preventDefault(); build(); });
   $('rebuildBtn').addEventListener('click', function () { build('build'); });
   $('targetsBtn').addEventListener('click', function () {
+    if (active === 'csolution') return runOp('csolution_targets', { solution: currentProject() });
     runOp('keil_targets', { project: currentProject() });
   });
   $('flashForm').addEventListener('submit', function (ev) { ev.preventDefault(); flash(); });

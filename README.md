@@ -93,6 +93,9 @@ racket app/cli.rkt keil_flash project=/path/to/demo.uvprojx target=Flash
 racket app/cli.rkt jlink_flash image=app.hex device=STM32F103ZE interface=SWD
 racket app/cli.rkt jlink_read_memory device=STM32F103ZE address=0x20000000 bytes=64
 racket app/cli.rkt openocd_flash image=app.bin address=0x08000000 interface=interface/stlink.cfg target=target/stm32f4x.cfg
+racket app/cli.rkt csolution_targets solution=/path/to/demo.csolution.yml
+racket app/cli.rkt csolution_build solution=/path/to/demo.csolution.yml target=MyBoard
+racket app/cli.rkt pyocd_flash runFile=/path/to/out/MyBoard+app.cbuild-run.yml
 ```
 
 Build and flash need no IDE running. IAR downloads and memory reads

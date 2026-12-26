@@ -147,6 +147,10 @@
    'label-read-memory "读内存"
    'note-probe "需要接好探针并给目标板上电。每个动作都是连接、执行、断开。"
    'note-need-image "请填写要烧录的镜像文件。"
+   'note-need-run-file "请填写要烧录的 .cbuild-run.yml 文件（构建成功后生成）。"
+   'label-solution-file "解决方案文件（.csolution.yml）"
+   'label-run-file "构建运行文件（*.cbuild-run.yml）"
+   'note-csolution "构建走 cbuild（CMSIS-Toolbox）；烧录用 pyOCD，读取构建生成的 *.cbuild-run.yml。"
 
    ;; ---- 错误（键位即 Agent 入口返回的稳定错误码）----
    'err-arg "参数里既没有目标配置，也没有调试配置名。"
@@ -166,5 +170,6 @@
    'err-keil-target "µVision 没有完成下载。详情里是退出码和输出。"
    'err-probe-missing "这台电脑没有安装该探针工具。"
    'err-probe-target "探针没有连上目标板。详情里是工具的输出。"
+   'err-tool-missing "这个动作需要的工具没有安装在这台电脑上。"
    'err-internal "发生了未预期的错误。"
    'err-unknown-op "没有这个名字的操作。"))

@@ -34,11 +34,12 @@
               '("ccs_build" "ccs_connect" "ccs_cores" "ccs_debug_launch" "ccs_disconnect"
                 "ccs_flash" "ccs_log_tail" "ccs_read_memory" "ccs_sessions" "ccs_state"
                 "ccs_status" "ccs_terminate"
+                "csolution_build" "csolution_status" "csolution_targets"
                 "history_list"
                 "iar_build" "iar_flash" "iar_read_memory" "iar_run" "iar_status"
                 "jlink_flash" "jlink_read_memory" "jlink_status"
                 "keil_build" "keil_flash" "keil_status" "keil_targets"
-                "log_tail" "openocd_flash" "openocd_status" "tools_list"))
+                "log_tail" "openocd_flash" "openocd_status" "pyocd_flash" "tools_list"))
 
 ;; Every operation is described and declares its permission.
 (for ([name (in-list (operation-table-names jig-operations))])
@@ -139,7 +140,7 @@
 (define listing (cli "--help"))
 (check-equal? (car listing) 0)
 (check-equal? (hash-ref (cdr listing) 'program) "jig")
-(check-equal? (length (hash-ref (cdr listing) 'operations)) 29)
+(check-equal? (length (hash-ref (cdr listing) 'operations)) 33)
 
 ;; ---- MCP: the real server over pipes ---------------------------------------
 
@@ -180,7 +181,7 @@
 (send! (hasheq 'jsonrpc "2.0" 'method "notifications/initialized" 'params (hasheq)))
 
 (define listed (request "tools/list" (hasheq)))
-(check-equal? (length (hash-ref (hash-ref listed 'result) 'tools)) 29)
+(check-equal? (length (hash-ref (hash-ref listed 'result) 'tools)) 33)
 
 ;; The same answer the CLI gives: tools discovered on this computer.
 (define via-mcp (string->jsexpr (result-text (request "tools/call"

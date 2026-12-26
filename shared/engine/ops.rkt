@@ -23,6 +23,7 @@
          "history.rkt"
          "iar.rkt"
          "keil.rkt"
+         "csolution.rkt"
          "probe.rkt")
 
 (provide jig-operations)
@@ -74,7 +75,7 @@
   '("err-arg" "err-path-missing" "err-ccs-missing" "err-ccs-service" "err-ccs-timeout"
     "err-ccs-session" "err-ccs-target" "err-ccs-launch" "err-internal"
     "err-iar-missing" "err-iar-settings" "err-iar-no-image" "err-iar-target" "err-keil-missing" "err-keil-target"
-    "err-probe-missing" "err-probe-target"))
+    "err-probe-missing" "err-probe-target" "err-tool-missing"))
 
 ;; ---- helpers -------------------------------------------------------------------
 
@@ -241,6 +242,28 @@
                         (opt input "transport" "")
                         (opt input "timeoutSeconds" 300)))))
 
+;; ---- csolution (MDK v6) and pyOCD -------------------------------------------------
+
+(define (handler/csolution-status input)
+  (run (lambda () (csolution-status))))
+
+(define (handler/csolution-targets input)
+  (run (lambda () (hash 'targets (csolution-targets (hash-ref input "solution"))))))
+
+(define (handler/csolution-build input)
+  (run (lambda ()
+         (csolution-build (hash-ref input "solution")
+                          (opt input "target" #f)
+                          (opt input "context" #f)
+                          (equal? (opt input "mode" "build") "rebuild")))))
+
+(define (handler/pyocd-flash input)
+  (run (lambda ()
+         (define r (pyocd-flash (hash-ref input "runFile") (opt input "timeoutSeconds" 300)))
+         (unless (hash-ref r 'ok?)
+           (raise-jig-error 'err-probe-target (hash "exit" (hash-ref r 'exit) "output" (hash-ref r 'output))))
+         r)))
+
 ;; ---- history and logs ------------------------------------------------------------
 
 (define (handler/history-list input)
@@ -266,7 +289,7 @@
 (define recorded-ops
   '(ccs_build ccs_flash ccs_debug_launch ccs_read_memory ccs_terminate
     iar_build iar_flash iar_run iar_read_memory keil_build keil_flash
-    jlink_flash jlink_read_memory openocd_flash))
+    jlink_flash jlink_read_memory openocd_flash csolution_build pyocd_flash))
 
 (define (op name parameters description permission handler)
   (make-operation name parameters Value error-codes
@@ -400,6 +423,22 @@
                              (option 'timeoutSeconds Int64))
         "Download an image with OpenOCD's program command: interface and target are its config files (interface/jlink.cfg, target/stm32f4x.cfg), searchDir adds a scripts folder, transport is swd or jtag when the interface file needs it. The image is verified, the target reset, the session closed."
         'write handler/openocd-flash)
+    (op 'csolution_status '()
+        "State of CMSIS-Toolbox on this computer: csolution root, whether cbuild can build and pyOCD can download."
+        'read handler/csolution-status)
+    (op 'csolution_targets (list (schema-parameter 'solution String))
+        "Target types of an MDK v6 solution (.csolution.yml), read from the file itself."
+        'read handler/csolution-targets)
+    (op 'csolution_build (list (schema-parameter 'solution String)
+                               (option 'target String)
+                               (option 'context String)
+                               (option 'mode String))
+        "Build an MDK v6 solution with cbuild: solution is the .csolution.yml, target a target type (optionally @set), context a project.build-type when only one project is wanted, mode rebuild for a clean build. The full output is saved as a log; the answer names it and lists the problem lines."
+        'write handler/csolution-build)
+    (op 'pyocd_flash (list (schema-parameter 'runFile String)
+                           (option 'timeoutSeconds Int64))
+        "Download an MDK v6 image with pyOCD from the build's run description (the *.cbuild-run.yml cbuild wrote: probe, device, image, reset). The target is left running."
+        'write handler/pyocd-flash)
     (op 'history_list (list (option 'limit Int64) (option 'tool String))
         "The runs kept on this computer, newest first: builds, downloads, debug sessions and memory reads of every toolchain, each with its verdict, one line of summary and the log that holds the full output. Read this to see what was already tried on a project and how it ended."
         'read handler/history-list)

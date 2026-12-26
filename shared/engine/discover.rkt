@@ -29,10 +29,16 @@
               'note "µVision is Windows-only; MDK v6 workflows run on all three hosts through csolution and Keil Studio")
         (hash 'name "csolution" 'vendor "Arm Keil" 'kind "toolchain"
               'platforms '("windows" "macos" "linux")
-              'note "CMSIS-Toolbox command line of MDK v6")
+              'note "CMSIS-Toolbox command line of MDK v6; cbuild builds, pyOCD downloads")
+        (hash 'name "cbuild" 'vendor "Arm Keil" 'kind "toolchain"
+              'platforms '("windows" "macos" "linux")
+              'note "Build invocation of CMSIS-Toolbox (comes with csolution)")
         (hash 'name "gcc-arm" 'vendor "Arm GNU Toolchain" 'kind "toolchain"
               'platforms '("windows" "macos" "linux")
               'note "arm-none-eabi-gcc")
+        (hash 'name "pyocd" 'vendor "pyOCD" 'kind "probe"
+              'platforms '("windows" "macos" "linux")
+              'note "CMSIS-DAP debug probe tool; loads the cbuild-run file of a csolution target")
         (hash 'name "jlink" 'vendor "SEGGER" 'kind "probe"
               'platforms '("windows" "macos" "linux")
               'note "J-Link Commander")
@@ -43,6 +49,8 @@
 ;; Tools that live on PATH.
 (define path-tools
   (hash "csolution" "csolution"
+        "cbuild" "cbuild"
+        "pyocd" "pyocd"
         "gcc-arm" "arm-none-eabi-gcc"
         "openocd" "openocd"
         "jlink" "JLinkExe"

@@ -20,6 +20,15 @@ semver.
   reports the PC where the target stopped — at the breakpoint or at the
   time limit — in one batch session that releases the probe at the end.
   The workbench has a matching "Run to breakpoint" form.
+- **csolution adapter** (`shared/engine/csolution.rkt`): `csolution_status`
+  (cbuild and pyOCD on this host; `CSOLUTION_EXE`, `CBUILD_EXE` and
+  `PYOCD_EXE` override the lookup), `csolution_targets` (the `target-types`
+  of the solution file), `csolution_build` (`cbuild <solution>
+  --active <target-type> [--rebuild]`, log saved, error and warning
+  counts) and `pyocd_flash` (`pyocd load --cbuild-run <file>`, the file
+  found by target under the solution directory or given explicitly). The
+  workbench has the same status, build and flash forms as the other
+  toolchains.
 - **Probe tools** (`shared/engine/probe.rkt`): `jlink_status`,
   `jlink_flash` (J-Link Commander with a command file: `loadfile`,
   reset, go; the device is named on the command line so Commander

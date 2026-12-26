@@ -148,6 +148,10 @@
    'label-read-memory "Memory read"
    'note-probe "A probe and a powered target must be attached. Every action connects, does its work and disconnects."
    'note-need-image "Name the image file to download."
+   'note-need-run-file "Name the .cbuild-run.yml file to flash (listed by a successful build)."
+   'label-solution-file "Solution file (.csolution.yml)"
+   'label-run-file "Build run file (*.cbuild-run.yml)"
+   'note-csolution "Builds run through cbuild (CMSIS-Toolbox); flashing uses pyOCD with the *.cbuild-run.yml produced by the build."
 
    ;; ---- errors (keys are the stable codes the agent faces report) ----
    'err-arg "The arguments do not name a target or a configuration."
@@ -167,5 +171,6 @@
    'err-keil-target "µVision did not download the image. The detail carries the exit code and output."
    'err-probe-missing "The probe tool is not installed on this computer."
    'err-probe-target "The probe did not reach the target. The detail carries the tool's output."
+   'err-tool-missing "A tool this action needs is not installed on this computer."
    'err-internal "An unexpected error occurred."
    'err-unknown-op "There is no operation with this name."))

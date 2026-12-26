@@ -52,7 +52,9 @@ delivery is a thin adapter over it.
    checked on IAR's simulator; the success paths on a board are open.
    **Keil** has an adapter (`keil_*` over `UV4.exe`, tested against a
    fake process) but is deferred until a project needs it; `csolution`
-   (MDK v6) is a later slice. CCS and IAR come first.
+   (MDK v6 / CMSIS-Toolbox) has an adapter (`csolution_*` over `cbuild`,
+   `pyocd_flash` over pyOCD) tested against a fake process; neither tool
+   is installed here yet. CCS and IAR come first.
 4. **Probe tools** (J-Link, OpenOCD) for targets that have no vendor
    IDE. Delivered: `jlink_*` (flash, memory read) and `openocd_*`
    (flash) as single process runs; tested against a fake process, the
