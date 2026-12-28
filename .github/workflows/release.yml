@@ -24,7 +24,7 @@ env:
 jobs:
   validate:
     name: Validate release tag and signing key
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Check tag matches VERSION, engine app-version, and CHANGELOG
@@ -50,7 +50,7 @@ jobs:
   macos:
     name: macOS package (arm64)
     needs: validate
-    runs-on: [self-hosted, macos-vmpal]
+    runs-on: macos-15
     env:
       # Signing is on when the Apple credentials are in the repo. Without
       # them an unsigned (ad-hoc) build needs the explicit approval
@@ -69,18 +69,12 @@ jobs:
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
-      - name: Use the Racket preinstalled on the shared runner
-        shell: bash
-        run: |
-          # Racket is preinstalled on every shared self-hosted runner.
-          echo "$HOME/tools/racket-9.3/bin" >> "$GITHUB_PATH"
-          if [ -d "$HOME/tools/cmake/CMake.app/Contents/bin" ]; then
-            echo "$HOME/tools/cmake/CMake.app/Contents/bin" >> "$GITHUB_PATH"
-          fi
-          # The system openssl is LibreSSL without Ed25519.
-          if [ -d "$HOME/tools/openssl/bin" ]; then
-            echo "$HOME/tools/openssl/bin" >> "$GITHUB_PATH"
-          fi
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: '9.3'
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+          distribution: full
+          variant: CS
 
       - name: Install glaze and crypto
         run: raco pkg install --auto --no-docs --skip-installed "git+https://github.com/turlamai/glaze.git#${GLAZE_PIN}" crypto
@@ -238,7 +232,7 @@ jobs:
   windows:
     name: Windows package (x64)
     needs: validate
-    runs-on: [self-hosted, windows, x64]
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - name: Resolve version
@@ -324,7 +318,7 @@ jobs:
   linux:
     name: Linux package (x64)
     needs: validate
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Resolve version
@@ -376,7 +370,7 @@ jobs:
   publish:
     name: Publish GitHub release
     needs: [linux, macos, windows]
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
     steps:
       - uses: actions/checkout@v4
