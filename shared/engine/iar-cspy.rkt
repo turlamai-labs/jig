@@ -56,7 +56,9 @@
          cspy-write-memory
          cspy-registers
          cspy-terminal-output
-         cspy-terminal-clear)
+         cspy-terminal-clear
+         parse-debug-steps
+         cspy-run-steps)
 
 ;; ---- backend process ----------------------------------------------------------
 
@@ -335,7 +337,7 @@
   (define project-dir (if project (path->string (path-only project)) (path-only executable)))
   (define session
     (tstruct
-     (list (cons 1 "simulator")
+     (list (cons 1 (->text (hash-ref configuration 'type "simulator")))
            (cons 2 (->text (hash-ref configuration 'driver)))
            (cons 3 (->text (hash-ref configuration 'processor)))
            (cons 4 (tlist 'string (map ->text (hash-ref configuration 'options '()))))
@@ -648,3 +650,55 @@
 
 (define (cspy-terminal-clear backend)
   (set-box! (cspy-terminal backend) #""))
+
+;; ---- a plan of steps --------------------------------------------------------------
+
+;; Parse the steps text of iar_debug: semicolon separated commands,
+;; each a verb and its arguments. The arguments of run, break and eval
+;; are joined with spaces so an expression may contain them.
+(define (parse-debug-steps text)
+  (define commands
+    (filter (lambda (line) (not (string=? line "")))
+            (map string-trim (string-split text ";"))))
+  (for/list ([command (in-list commands)])
+    (define words (filter (lambda (word) (not (string=? word "")))
+                          (string-split command)))
+    (unless (pair? words) (raise-jig-error 'err-arg "an empty debug step"))
+    (cons (string->symbol (car words)) (cdr words))))
+
+(define (step-text step)
+  (string-join (map (lambda (part) (if (symbol? part) (symbol->string part) part)) step) " "))
+
+(define (step-number step default)
+  (if (and (pair? (cdr step)) (string? (cadr step)))
+      (or (string->number (cadr step)) default)
+      default))
+
+;; Run the steps in the open session and answer one entry per step:
+;; ok? with its result, or ok? #f with the error text. A failed step
+;; does not stop the steps after it; the session is still up.
+(define (cspy-run-steps backend steps)
+  (for/list ([step (in-list steps)])
+    (define verb (car step))
+    (define (perform)
+      (cond
+        [(eq? verb 'run) (cspy-run-to backend (string-join (cdr step) " "))]
+        [(eq? verb 'go) (cspy-go backend #:timeout-s (step-number step 10))]
+        [(eq? verb 'step) (cspy-step backend (if (pair? (cdr step)) (string->symbol (cadr step)) 'into))]
+        [(eq? verb 'halt) (cspy-halt backend)]
+        [(eq? verb 'reset) (cspy-reset backend)]
+        [(eq? verb 'break) (cspy-breakpoint-set backend (string-join (cdr step) " "))]
+        [(eq? verb 'remove) (cspy-breakpoint-remove backend (step-number step 0))]
+        [(eq? verb 'breakpoints) (cspy-breakpoints backend)]
+        [(eq? verb 'eval) (cspy-eval backend (string-join (cdr step) " "))]
+        [(eq? verb 'locals) (cspy-locals backend)]
+        [(eq? verb 'stack) (cspy-stack backend #:depth (step-number step 8))]
+        [(eq? verb 'registers) (cspy-registers backend)]
+        [(eq? verb 'memory) (cspy-read-memory backend (parse-address (cadr step)) (step-number (cdr step) 64))]
+        [(eq? verb 'terminal) (cspy-terminal-output backend)]
+        [(eq? verb 'clear-terminal) (cspy-terminal-clear backend)]
+        [(eq? verb 'state) (cspy-session-info backend)]
+        [else (raise-jig-error 'err-arg (format "unknown debug step: ~a" verb))]))
+    (with-handlers ([exn:fail:jig? (lambda (e)
+                                    (hash 'step (step-text step) 'ok? #f 'error (exn-message e)))])
+      (hash 'step (step-text step) 'ok? #t 'result (perform)))))

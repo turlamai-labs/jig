@@ -14,6 +14,7 @@
          racket/file
          racket/port
          "../shared/engine/history.rkt"
+         "../shared/engine/iar-cspy.rkt"
          "../shared/engine/iar.rkt"
          "../shared/engine/ops.rkt")
 
@@ -36,7 +37,7 @@
                 "ccs_status" "ccs_terminate"
                 "csolution_build" "csolution_status" "csolution_targets"
                 "history_list"
-                "iar_build" "iar_flash" "iar_read_memory" "iar_run" "iar_status"
+                "iar_build" "iar_debug" "iar_flash" "iar_read_memory" "iar_run" "iar_status"
                 "jlink_flash" "jlink_read_memory" "jlink_status"
                 "keil_build" "keil_flash" "keil_status" "keil_targets"
                 "log_tail" "openocd_flash" "openocd_status" "pyocd_flash" "tools_list"))
@@ -109,6 +110,10 @@
 
 (iar-or-keil-error? "iar_build" (hash "project" "Z:/no/such/project.ewp"))
 (iar-or-keil-error? "iar_flash" (hash "project" "Z:/no/such/project.ewp"))
+(iar-or-keil-error? "iar_debug" (hash "project" "Z:/no/such/project.ewp" "steps" "state"))
+;; The steps text is split on semicolons; an expression keeps its words.
+(check-equal? (parse-debug-steps "run main;  eval g_phase + 1 ;step over;memory 0x20000000 16")
+              '((run "main") (eval "g_phase" "+" "1") (step "over") (memory "0x20000000" "16")))
 (iar-or-keil-error? "keil_build" (hash "project" "Z:/no/such/project.uvprojx"))
 (check-equal? (error-code "keil_targets" (hash "project" "Z:/no/such/project.uvprojx"))
               "err-path-missing")
@@ -140,7 +145,7 @@
 (define listing (cli "--help"))
 (check-equal? (car listing) 0)
 (check-equal? (hash-ref (cdr listing) 'program) "jig")
-(check-equal? (length (hash-ref (cdr listing) 'operations)) 33)
+(check-equal? (length (hash-ref (cdr listing) 'operations)) 34)
 
 ;; ---- MCP: the real server over pipes ---------------------------------------
 
@@ -181,7 +186,7 @@
 (send! (hasheq 'jsonrpc "2.0" 'method "notifications/initialized" 'params (hasheq)))
 
 (define listed (request "tools/list" (hasheq)))
-(check-equal? (length (hash-ref (hash-ref listed 'result) 'tools)) 33)
+(check-equal? (length (hash-ref (hash-ref listed 'result) 'tools)) 34)
 
 ;; The same answer the CLI gives: tools discovered on this computer.
 (define via-mcp (string->jsexpr (result-text (request "tools/call"

@@ -20,6 +20,22 @@ semver.
   reports the PC where the target stopped — at the breakpoint or at the
   time limit — in one batch session that releases the probe at the end.
   The workbench has a matching "Run to breakpoint" form.
+- **IAR debug sessions** (`shared/engine/thrift.rkt`,
+  `shared/engine/iar-cspy.rkt`): a Racket client of C-SPY's Thrift
+  services (the interface IAR's own `cspy-py` drives, taken from its
+  published IDL; no vendor code is bundled or imported). Jig starts
+  `CSpyServer2` itself, answers the frontend, library-support and event
+  callbacks, loads the project's image with its own debug settings and
+  offers `iar_debug`: one session that runs a plan of steps — `run`,
+  `go`, `step`, `halt`, `break`, `remove`, `breakpoints`, `eval`,
+  `locals`, `stack`, `registers`, `memory`, `terminal`, `state` — and
+  answers each step's result or error text, then releases the probe.
+  The session settings come from the same `iarbuild -cspybat_cmds`
+  files the batch tools use (`iar_session-configuration`), so the probe,
+  interface, flash loader and device macros are the project's own.
+  `startSession` is byte-identical to the vendor client's; a loopback
+  test covers the protocol, oneway callbacks and the vendor's bool
+  encoding.
 - **csolution adapter** (`shared/engine/csolution.rkt`): `csolution_status`
   (cbuild and pyOCD on this host; `CSOLUTION_EXE`, `CBUILD_EXE` and
   `PYOCD_EXE` override the lookup), `csolution_targets` (the `target-types`

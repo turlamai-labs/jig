@@ -22,6 +22,7 @@
          "errors.rkt"
          "history.rkt"
          "iar.rkt"
+         "iar-cspy.rkt"
          "keil.rkt"
          "csolution.rkt"
          "probe.rkt")
@@ -186,6 +187,27 @@
                           (opt input "bytes" 64)
                           (opt input "image" #f)))))
 
+;; One C-SPY debug session of the project (its probe, interface and flash
+;; loader, as iar_flash) that runs the steps and ends, releasing the probe.
+(define (handler/iar-debug input)
+  (run (lambda ()
+         (define steps (parse-debug-steps (hash-ref input "steps")))
+         (define configuration
+           (iar-session-configuration (hash-ref input "project")
+                                     (opt input "configuration" "Debug")
+                                     (opt input "image" #f)))
+         (define backend (cspy-start (iar-root)))
+         (define started (current-inexact-milliseconds))
+         (dynamic-wind
+           void
+           (lambda ()
+             (cspy-session-start backend configuration
+                                #:stop-symbol (opt input "stopAt" #f))
+             (hash 'steps (cspy-run-steps backend steps)
+                   'state (cspy-session-info backend)
+                   'seconds (exact->inexact (/ (- (current-inexact-milliseconds) started) 1000.0))))
+           (lambda () (with-handlers ([exn:fail? (lambda (_) (void))]) (cspy-stop backend)))))))
+
 ;; ---- Keil -----------------------------------------------------------------------
 
 (define (handler/keil-status input)
@@ -288,7 +310,7 @@
 ;; about a run.
 (define recorded-ops
   '(ccs_build ccs_flash ccs_debug_launch ccs_read_memory ccs_terminate
-    iar_build iar_flash iar_run iar_read_memory keil_build keil_flash
+    iar_build iar_flash iar_run iar_read_memory iar_debug keil_build keil_flash
     jlink_flash jlink_read_memory openocd_flash csolution_build pyocd_flash))
 
 (define (op name parameters description permission handler)
@@ -378,6 +400,13 @@
                        (option 'image String))
         "Run the image of an IAR project in one C-SPY batch session and report where the target stopped. breakpoint is a C-SPY location (a function such as main, \"{file.c}.line.col\", or an address); without one the target runs until the time limit (timeoutSeconds, 10 by default). The answer says breakpoint or timeout and the PC; the session releases the probe when it ends."
         'write handler/iar-run)
+    (op 'iar_debug (list (schema-parameter 'project String)
+                         (option 'configuration String)
+                         (option 'steps String)
+                         (option 'stopAt String)
+                         (option 'image String))
+        "Debug the image of an IAR project (.ewp) in one C-SPY session, with the project's own debug settings (probe, interface, flash loader), and run steps in it: steps is a text of semicolon separated commands - \"run <location>\" (run to a function, file:line or address), \"go [seconds]\", \"step over|into|out\", \"halt\", \"break <location>\", \"remove <id>\", \"breakpoints\", \"eval <expression>\", \"locals\", \"stack [depth]\", \"registers\", \"memory <address> [bytes]\", \"terminal\" (what the program wrote), \"state\". The answer has one entry per step (ok? and result, or the error text) and the state the target ended in. The session ends with the call and releases the probe; a failed step does not stop the steps after it."
+        'write handler/iar-debug)
     (op 'keil_status '()
         "State of Keil µVision on this computer: install root and whether UV4.exe exists. µVision exists on Windows only."
         'read handler/keil-status)
