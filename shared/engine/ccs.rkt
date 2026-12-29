@@ -523,12 +523,16 @@
 (define (ccs-reset session-id)
   (require-session-result (ccs-debug-call "reset" (target-arguments session-id #f))))
 
-;; Load a program into the connected core; the IDE runs to main.
+;; Load a program into the connected core; the IDE runs to main. The
+;; server answers with the plain word "Success", so the answer is
+;; whether the call succeeded.
 (define (ccs-load-program program [session-id #f] [core-id #f])
   (unless (file-exists? program) (raise-jig-error 'err-path-missing program))
   (define arguments (target-arguments session-id core-id))
   (hash-set! arguments "programUri" (uri-style-path (path->complete-path program)))
-  (require-session-result (ccs-debug-call "loadProgram" arguments)))
+  (define reply (ccs-debug-call "loadProgram" arguments))
+  (unless (hash-ref reply 'ok?) (raise-jig-error 'err-ccs-target (hash-ref reply 'text)))
+  (or (hash-ref reply 'value) 'loaded))
 
 ;; Wait until the target is no longer running (a step, a resume up to a
 ;; breakpoint, or a pause) or the time limit passes; answers the state.
@@ -542,18 +546,22 @@
         (begin (sleep 0.1) (loop)))))
 
 ;; Breakpoints. A source breakpoint takes the full path of the file and
-;; the line; the server answers the breakpoint with its id.
-(define (ccs-breakpoint-set source line)
+;; the line; the server answers the breakpoint with its id. Every call
+;; names its session when one is given, the active one otherwise.
+(define (ccs-breakpoint-set source line [session-id #f])
   (unless (file-exists? source) (raise-jig-error 'err-path-missing source))
-  (require-session-result
-   (ccs-debug-call "setSourceBreakpoint"
-                   (hash "sourcePath" (path->string (path->complete-path source)) "line" line))))
-(define (ccs-breakpoint-remove breakpoint-id)
-  (require-session-result (ccs-debug-call "removeBreakpoint" (hash "breakpointId" breakpoint-id))))
-(define (ccs-breakpoints)
-  (require-session-result (ccs-debug-call "getBreakpoints" (hash))))
-(define (ccs-breakpoints-clear)
-  (require-session-result (ccs-debug-call "clearBreakpoints" (hash))))
+  (define arguments (target-arguments session-id #f))
+  (hash-set! arguments "sourcePath" (path->string (path->complete-path source)))
+  (hash-set! arguments "line" line)
+  (require-session-result (ccs-debug-call "setSourceBreakpoint" arguments)))
+(define (ccs-breakpoint-remove breakpoint-id [session-id #f])
+  (define arguments (target-arguments session-id #f))
+  (hash-set! arguments "breakpointId" breakpoint-id)
+  (require-session-result (ccs-debug-call "removeBreakpoint" arguments)))
+(define (ccs-breakpoints [session-id #f])
+  (require-session-result (ccs-debug-call "getBreakpoints" (target-arguments session-id #f))))
+(define (ccs-breakpoints-clear [session-id #f])
+  (require-session-result (ccs-debug-call "clearBreakpoints" (target-arguments session-id #f))))
 
 ;; Inspection: an expression or register in a frame, the stack, the
 ;; locals of the top frame (and, given a reference, a nested variable).

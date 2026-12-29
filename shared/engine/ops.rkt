@@ -195,16 +195,16 @@
          (ccs-variables (hash-ref input "coreId") (maybe input "sessionId") (maybe input "reference")))))
 
 (define (handler/ccs-breakpoint-set input)
-  (run (lambda () (ccs-breakpoint-set (hash-ref input "source") (hash-ref input "line")))))
+  (run (lambda () (ccs-breakpoint-set (hash-ref input "source") (hash-ref input "line") (maybe input "sessionId")))))
 
 (define (handler/ccs-breakpoint-remove input)
-  (run (lambda () (ccs-breakpoint-remove (hash-ref input "breakpointId")))))
+  (run (lambda () (ccs-breakpoint-remove (hash-ref input "breakpointId") (maybe input "sessionId")))))
 
 (define (handler/ccs-breakpoints input)
-  (run (lambda () (ccs-breakpoints))))
+  (run (lambda () (ccs-breakpoints (maybe input "sessionId")))))
 
 (define (handler/ccs-breakpoints-clear input)
-  (run (lambda () (ccs-breakpoints-clear))))
+  (run (lambda () (ccs-breakpoints-clear (maybe input "sessionId")))))
 
 ;; The console text of every core of the session, each under its CPU name.
 (define (handler/ccs-output input)
@@ -478,16 +478,18 @@
                              (option 'reference Int64))
         "The local variables of the top stack frame of a core; reference (from an earlier answer) reads a nested or indexed variable."
         'read handler/ccs-variables)
-    (op 'ccs_breakpoint_set (list (schema-parameter 'source String) (schema-parameter 'line Int64))
+    (op 'ccs_breakpoint_set (list (schema-parameter 'source String) (schema-parameter 'line Int64)
+                                 (option 'sessionId String))
         "Set a breakpoint at a line of a source file (the full path); answers the breakpoint with its id."
         'write handler/ccs-breakpoint-set)
-    (op 'ccs_breakpoint_remove (list (schema-parameter 'breakpointId String))
+    (op 'ccs_breakpoint_remove (list (schema-parameter 'breakpointId String)
+                                     (option 'sessionId String))
         "Remove one breakpoint by its id."
         'write handler/ccs-breakpoint-remove)
-    (op 'ccs_breakpoints '()
+    (op 'ccs_breakpoints (list (option 'sessionId String))
         "The breakpoints set in the IDE, with their ids, files and lines."
         'read handler/ccs-breakpoints)
-    (op 'ccs_breakpoints_clear '()
+    (op 'ccs_breakpoints_clear (list (option 'sessionId String))
         "Remove every breakpoint."
         'write handler/ccs-breakpoints-clear)
     (op 'ccs_output (list (option 'sessionId String) (option 'maxChars Int64))
