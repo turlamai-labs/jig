@@ -39,10 +39,6 @@ jobs:
       # contract, and the key must pair with the public key embedded in the
       # updater, so a missing or rotated-away secret stops the release
       # before the expensive builds run, not after.
-      - uses: Bogdanp/setup-racket@v1.15
-        with:
-          version: stable
-          distribution: full
       - name: Install glaze and crypto
         run: raco pkg install --auto --no-docs --skip-installed "git+https://github.com/turlamai/glaze.git#${GLAZE_PIN}" crypto
       - name: Require an Ed25519 update signing key that pairs with the embedded public key
@@ -54,7 +50,7 @@ jobs:
   macos:
     name: macOS package (arm64)
     needs: validate
-    runs-on: macos-latest
+    runs-on: macos-15
     env:
       # Signing is on when the Apple credentials are in the repo. Without
       # them an unsigned (ad-hoc) build needs the explicit approval
@@ -75,9 +71,10 @@ jobs:
 
       - uses: Bogdanp/setup-racket@v1.15
         with:
-          architecture: arm64
-          version: stable
+          version: '9.3'
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
           distribution: full
+          variant: CS
 
       - name: Install glaze and crypto
         run: raco pkg install --auto --no-docs --skip-installed "git+https://github.com/turlamai/glaze.git#${GLAZE_PIN}" crypto
@@ -248,11 +245,6 @@ jobs:
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
-      - uses: Bogdanp/setup-racket@v1.15
-        with:
-          version: stable
-          distribution: full
-
       - name: Install glaze and crypto
         run: raco pkg install --auto --no-docs --skip-installed "git+https://github.com/turlamai/glaze.git#${GLAZE_PIN}" crypto
 
@@ -338,12 +330,6 @@ jobs:
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
-      - uses: Bogdanp/setup-racket@v1.15
-        with:
-          architecture: x64
-          version: stable
-          distribution: full
-
       - name: Install glaze and crypto
         run: raco pkg install --auto --no-docs --skip-installed "git+https://github.com/turlamai/glaze.git#${GLAZE_PIN}" crypto
 
@@ -394,11 +380,6 @@ jobs:
 
       # Signing the update feed needs the same racket the app ships with
       # (glaze/update schema structs + the crypto package's libcrypto FFI).
-      - uses: Bogdanp/setup-racket@v1.15
-        with:
-          version: stable
-          distribution: full
-
       - name: Install glaze and crypto
         run: raco pkg install --auto --no-docs --skip-installed "git+https://github.com/turlamai/glaze.git#${GLAZE_PIN}" crypto
 

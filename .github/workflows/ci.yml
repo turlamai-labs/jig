@@ -2,8 +2,14 @@ name: CI
 
 on:
   push:
+    paths-ignore: ["README.md", "README.zh-CN.md", "site/family.css", "site/family.js", "site/site-kit.version"]
     branches: [main]
   pull_request:
+    paths-ignore: ["README.md", "README.zh-CN.md", "site/family.css", "site/family.js", "site/site-kit.version"]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   engine:
@@ -12,19 +18,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: Bogdanp/setup-racket@v1.15
         with:
-          version: stable
+          version: '9.3'
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
           distribution: full
+          variant: CS
 
-      # Family pin: the glaze main commit this slice was built against. The
-      # updater (shared/engine/updater.rkt) needs glaze/managed-update and
-      # the Waybill-backed HTTPS transfer, which the previous tag lacked.
       - name: Install glaze
         run: raco pkg install --auto --no-docs --skip-installed git+https://github.com/turlamai/glaze.git#efa18d4e1a5620060a500abaa89dfb12d86c44f2
 
@@ -43,7 +48,7 @@ jobs:
         run: bash scripts/check-release-version.sh
 
       - name: Engine, agent-face and updater tests
-        run: raco test tests/engine.rkt tests/operations-test.rkt main.rkt shared/engine/main.rkt shared/engine/updater-test.rkt
+        run: raco test tests/engine.rkt tests/operations-test.rkt main.rkt shared/engine/main.rkt shared/engine/updater-test.rkt tests/thrift-test.rkt
 
       - name: Schema check (zero breaking)
         run: raco glaze schema check --json
