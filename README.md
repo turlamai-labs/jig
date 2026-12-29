@@ -37,6 +37,14 @@ drives all three. macOS, Windows and Linux desktops are declared; the
 agent entry points run wherever Racket and the vendor tools run (µVision
 exists on Windows only).
 
+What the CCS debug service does not do yet (CCS 21.0, seen against a
+live XDS110 session on AM261x): a breakpoint set through it is listed
+by the IDE but the target ran past it on `continue`, so use steps and
+`restart` to move for now; the C IO console stream only exists after
+the program has written through it, and `ccs_output` reports the
+target's own debug output beside it. The IDE must trust the workspace
+folder before it starts its AI services — once per folder, in the IDE.
+
 ## Install
 
 No release assets are published yet. Build and run from source (Racket,
@@ -82,14 +90,26 @@ racket app/cli.rkt ccs_flash ccxml=/path/target.ccxml image=/path/app.out
 racket app/cli.rkt ccs_debug_launch workspace=/path/workspace ccxml=/path/target.ccxml
 racket app/cli.rkt ccs_sessions
 racket app/cli.rkt ccs_read_memory sessionId=1 coreId=0 address=0x60080000 bytes=64
+racket app/cli.rkt ccs_resume sessionId=1
+racket app/cli.rkt ccs_step sessionId=1 kind=over
+racket app/cli.rkt ccs_evaluate sessionId=1 expression=g_state
+racket app/cli.rkt ccs_stack sessionId=1
+racket app/cli.rkt ccs_breakpoint_set sessionId=1 source=/path/app.c line=42
 racket app/cli.rkt ccs_log_tail lines=80
 racket app/cli.rkt iar_build project=/path/to/demo.ewp configuration=Debug
 racket app/cli.rkt iar_flash project=/path/to/demo.ewp configuration=Debug
 racket app/cli.rkt iar_read_memory project=/path/to/demo.ewp address=0x20000000 bytes=64
 racket app/cli.rkt iar_run project=/path/to/demo.ewp breakpoint=main timeoutSeconds=10
+racket app/cli.rkt iar_debug project=/path/to/demo.ewp "steps=run main; break app_tick; go 5; locals; stack; eval g_state"
 racket app/cli.rkt keil_targets project=/path/to/demo.uvprojx
 racket app/cli.rkt keil_build project=/path/to/demo.uvprojx target=Flash
 racket app/cli.rkt keil_flash project=/path/to/demo.uvprojx target=Flash
+racket app/cli.rkt jlink_flash image=app.hex device=STM32F103ZE interface=SWD
+racket app/cli.rkt jlink_read_memory device=STM32F103ZE address=0x20000000 bytes=64
+racket app/cli.rkt openocd_flash image=app.bin address=0x08000000 interface=interface/stlink.cfg target=target/stm32f4x.cfg
+racket app/cli.rkt csolution_targets solution=/path/to/demo.csolution.yml
+racket app/cli.rkt csolution_build solution=/path/to/demo.csolution.yml target=MyBoard
+racket app/cli.rkt pyocd_flash runFile=/path/to/out/MyBoard+app.cbuild-run.yml
 ```
 
 Build and flash need no IDE running. IAR downloads and memory reads

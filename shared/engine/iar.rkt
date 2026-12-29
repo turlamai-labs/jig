@@ -26,9 +26,11 @@
 (provide iar-root
          iarbuild
          cspybat
+         parse-address
          iar-status
          iar-build
          iar-cspybat-command
+         iar-session-configuration
          iar-flash
          iar-run
          iar-read-memory
@@ -128,13 +130,11 @@
 
 ;; Make cspybat's command files for a project configuration (the IDE does
 ;; this when a debug session starts; `iarbuild -cspybat_cmds` does it without
-;; the IDE) and answer the command that runs cspybat with them.
-;; `options` are cspybat options placed before the driver's own arguments.
-(define (iar-cspybat-command project configuration [image #f] [options '()])
+;; the IDE) and answer (general . driver), their two paths.
+(define (iar-cspybat-files project configuration)
   (require-file (iarbuild) "iarbuild")
   (unless (file-exists? project) (raise-jig-error 'err-path-missing project))
   (define project-path (path->string (path->complete-path project)))
-  (when image (unless (file-exists? image) (raise-jig-error 'err-path-missing image)))
   (define dir (path-only project-path))
   (define stem (path->string (path-replace-extension (file-name-from-path project-path) "")))
   (define kind (if (eq? (system-type) 'windows) "bat" "sh"))
@@ -147,20 +147,73 @@
   (unless (and (file-exists? general) (file-exists? driver))
     (raise-jig-error 'err-iar-settings
                     (hash 'exit (hash-ref generated 'exit) 'output (hash-ref generated 'stderr))))
-  ;; general.xcl lists, one per line: processor DLL, driver DLL, the debug
-  ;; file, plugins. The debug file is the project's build output; without
-  ;; an override it must exist (build first), or cspybat only says
-  ;; "Failed to find the object file".
-  (unless image
+  (cons general driver))
+
+;; A line of a command file: trimmed, with the outer quotes removed and
+;; the \" escapes of a quoted line restored.
+(define (xcl-line line)
+  (define trimmed (string-trim line))
+  (if (and (> (string-length trimmed) 1)
+           (string-prefix? trimmed "\"") (string-suffix? trimmed "\""))
+      (string-replace (substring trimmed 1 (- (string-length trimmed) 1)) "\\\"" "\"")
+      trimmed))
+
+;; The session configuration (as iar-cspy's cspy-session-start takes
+;; it) of a project configuration, read from the command files iarbuild
+;; writes for cspybat: general.xcl names the processor DLL, the driver
+;; DLL, the debug file and the --plugin=, --device_macro= and
+;; --flash_loader= entries; driver.xcl holds the driver's options.
+;; `image` replaces the project's debug file.
+(define (iar-session-configuration project configuration [image #f])
+  (define files (iar-cspybat-files project configuration))
+  (define general (map xcl-line (file->lines (car files))))
+  (define driver-options (filter non-empty-string? (map xcl-line (file->lines (cdr files)))))
+  (define entries (filter non-empty-string? general))
+  (define prefixed
+    (lambda (prefix)
+      (for/list ([entry (in-list entries)]
+                 #:when (string-prefix? entry prefix))
+        (substring entry (string-length prefix)))))
+  (define debug-file (if (>= (length entries) 3) (caddr entries) #f))
+  (define executable (or image debug-file))
+  (unless (and executable (file-exists? executable))
+    (raise-jig-error 'err-iar-no-image (or executable "no debug file in general.xcl")))
+  (hash 'type "simulator"
+        'processor (car entries)
+        'driver (cadr entries)
+        'options driver-options
+        'executable (path->string (path->complete-path executable))
+        'toolkit-dir (path->string (build-path (iar-root) "arm"))
+        'setup-macros (prefixed "--device_macro=")
+        'plugins (prefixed "--plugin=")
+        'flash-loader (let ([boards (prefixed "--flash_loader=")])
+                        (and (pair? boards) (car boards)))
+        'project (path->string (path->complete-path project))
+        'config configuration))
+
+;; The command that runs cspybat with the command files of a project
+;; configuration. `options` are cspybat options placed before the
+;; driver's own arguments.
+(define (iar-cspybat-command project configuration [image #f] [options '()])
+  (require-file (cspybat) "cspybat")
+  (when image (unless (file-exists? image) (raise-jig-error 'err-path-missing image)))
+  (define files (iar-cspybat-files project configuration))
+  (define general (car files))
+  (define driver (cdr files))
+  (define project-path (path->string (path->complete-path project)))
+  (define image-arg (and image (format "--debug_file=~a" (path->string (path->complete-path image)))))
+  ;; The debug file is the project's build output; without an override it
+  ;; must exist (build first), or cspybat only says "Failed to find the
+  ;; object file".
+  (unless image-arg
     (define entries (filter non-empty-string? (map string-trim (file->lines general))))
-    (define debug-file (and (pair? entries) (pair? (cdr entries)) (pair? (cddr entries))
-                            (string-trim (caddr entries))))
+    (define debug-file (and (>= (length entries) 3) (string-trim (caddr entries))))
     (when (and debug-file (not (string-prefix? debug-file "--")))
       (unless (file-exists? debug-file)
         (raise-jig-error 'err-iar-no-image debug-file))))
   (append (list (path->string (require-file (cspybat) "cspybat"))
                 "-f" (path->string general))
-          (if image (list (format "--debug_file=~a" (path->string (path->complete-path image)))) '())
+          (if image-arg (list image-arg) '())
           options
           (list "--backend" "-f" (path->string driver))))
 

@@ -153,6 +153,14 @@
     "CCS: dslite exited with 1"))
 (check-equal? (ccs-diagnose log-lines)
               '("Error: probe not found" "CCS: dslite exited with 1"))
+;; Nothing new in the log is no diagnosis, not a crash.
+(check-equal? (ccs-diagnose '()) '())
+(check-equal? (ccs-cpu-name "AM261x/Cortex_R5_0") "Cortex_R5_0")
+(check-equal? (ccs-cpu-name "C28xx_CPU1") "C28xx_CPU1")
+;; The IDE reads /c:/dir/file; the slash after the drive letter must survive.
+(when (eq? (system-path-convention-type) 'windows)
+  (check-equal? (uri-style-path "C:\\Users\\me\\p\\t.ccxml") "/c:/Users/me/p/t.ccxml")
+  (check-equal? (uri-style-path "D:/x/y.out") "/d:/x/y.out"))
 
 ;; ---- missing pieces are reported before anything runs ----------------------------
 ;; An empty CCS_ROOT stands for a machine without CCS: the build must

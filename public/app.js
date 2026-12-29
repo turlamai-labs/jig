@@ -58,7 +58,7 @@ function runOp(name, params) {
   $('resultPre').textContent = '';
   return api('op', { name: name, params: params || {} }).then(function (r) {
     $('resultPre').textContent = JSON.stringify(r, null, 2);
-    if (r.ok) { renderValue(name, r.result); setStatus(name + ' ok'); loadHistory(); return r.result; }
+    if (r.ok) { renderValue(name, r.result, params); setStatus(name + ' ok'); loadHistory(); return r.result; }
     renderError(name, r);
     setStatus(r.code + ': ' + (r.message || ''), true);
     throw r;
@@ -165,10 +165,24 @@ function applyStaticText() {
   $('lblAddress').textContent = t('label-address');
   $('lblBytes').textContent = t('label-bytes');
   $('memNote').textContent = t('note-ccs-memory');
+  $('lblEval').textContent = t('label-evaluate');
+  $('evalBtn').textContent = t('action-evaluate');
+  $('resumeBtn').textContent = t('action-resume');
+  $('pauseBtn').textContent = t('action-pause');
+  $('stepOverBtn').textContent = t('action-step-over');
+  $('stepInBtn').textContent = t('action-step-in');
+  $('stepOutBtn').textContent = t('action-step-out');
+  $('restartBtn').textContent = t('action-restart');
+  $('runControlNote').textContent = t('note-ccs-run');
   $('runBtn').textContent = t('action-run');
   $('lblBreak').textContent = t('label-breakpoint');
   $('lblTimeout').textContent = t('label-timeout');
   $('runNote').textContent = t('note-iar-run');
+  $('stepsBtn').textContent = t('action-steps');
+  $('lblSteps').textContent = t('label-steps');
+  $('stepsNote').textContent = t('note-iar-steps');
+  $('targetHead').textContent = t('section-target');
+  $('targetBtn').textContent = t('action-refresh-history');
   $('actionsHead').textContent = t('section-actions');
   $('resultHead').textContent = t('section-result');
   $('lblRaw').textContent = t('label-raw');
@@ -225,7 +239,8 @@ function renderTools() {
 // Status metrics of the selected toolchain: what is installed and what
 // the tool reports right now.
 function statusOp(name) {
-  return { ccs: 'ccs_status', iar: 'iar_status', keil: 'keil_status' }[name] || null;
+  return { ccs: 'ccs_status', iar: 'iar_status', keil: 'keil_status', csolution: 'csolution_status',
+           jlink: 'jlink_status', openocd: 'openocd_status' }[name] || null;
 }
 
 function renderStatus(name, st) {
@@ -261,6 +276,21 @@ function renderStatus(name, st) {
     metric(t('label-batch-debug'), st['batch-debug']);
     service.textContent = '';
     $('toolNote').textContent = st.root ? t('note-iar-batch') : t('phrase-missing-tool').replace('~a', 'IAR');
+  } else if (name === 'jlink') {
+    metric('JLink.exe', st.commander);
+    metric(t('label-flash-loader'), st.flash);
+    metric(t('label-read-memory'), st['read-memory']);
+    service.textContent = '';
+    $('toolNote').textContent = st.root ? t('note-probe') : t('phrase-missing-tool').replace('~a', 'J-Link');
+  } else if (name === 'openocd') {
+    metric('openocd', st.flash);
+    service.textContent = '';
+    $('toolNote').textContent = st.root ? t('note-probe') : t('phrase-missing-tool').replace('~a', 'OpenOCD');
+  } else if (name === 'csolution') {
+    metric('cbuild', st['headless-build']);
+    metric('pyocd', st.flash);
+    service.textContent = '';
+    $('toolNote').textContent = st.root ? t('note-csolution') : t('phrase-missing-tool').replace('~a', 'csolution');
   } else if (name === 'keil') {
     metric('UV4.exe', st['headless-build']);
     service.textContent = '';
@@ -293,23 +323,38 @@ function selectTool(name) {
     el.style.display = (!known || forTools.indexOf(name) >= 0) ? '' : 'none';
   });
   var lblConfig = $('lblConfig');
-  lblConfig.textContent = name === 'keil' ? t('label-target') : t('label-configuration');
-  $('buildConfig').value = name === 'ccs' ? 'Release' : 'Debug';
+  lblConfig.textContent = (name === 'keil' || name === 'csolution') ? t('label-target') : t('label-configuration');
+  $('buildConfig').value = name === 'ccs' ? 'Release' : (name === 'csolution' ? '' : 'Debug');
+  $('lblProject').textContent = name === 'csolution' ? t('label-solution-file') : t('label-project-file');
   $('buildProject').value = remember(name);
   $('flashImage').value = '';
   $('flashCcxml').value = remember(name + ':ccxml');
   $('debugWorkspace').value = '';
-  var memoryKnown = name === 'ccs' || name === 'iar';
+  var probe = name === 'jlink' || name === 'openocd';
+  var memoryKnown = name === 'ccs' || name === 'iar' || name === 'jlink';
   $('memoryForm').style.display = memoryKnown ? '' : 'none';
   var hasAdapter = known && tl && tl.path;
-  $('buildForm').style.display = known ? '' : 'none';
+  $('buildForm').style.display = (known && !probe) ? '' : 'none';
   $('flashForm').style.display = known ? '' : 'none';
+  $('lblImage').textContent = probe ? t('label-image') : (name === 'csolution' ? t('label-run-file') : t('label-image-optional'));
+  $('probeNote').textContent = t('note-probe');
+  $('lblDevice').textContent = t('label-device');
+  $('lblMemDevice').textContent = t('label-device');
+  $('lblInterface').textContent = t('label-interface');
+  $('lblSpeed').textContent = t('label-speed');
+  $('lblBinAddress').textContent = t('label-bin-address');
+  $('lblOcdInterface').textContent = t('label-ocd-interface');
+  $('lblOcdTarget').textContent = t('label-ocd-target');
+  $('lblOcdDir').textContent = t('label-ocd-dir');
   $('runForm').style.display = name === 'iar' ? '' : 'none';
-  ['buildBtn', 'rebuildBtn', 'targetsBtn', 'flashBtn', 'debugBtn', 'sessionsBtn', 'logBtn', 'connectBtn', 'memBtn', 'runBtn']
+  $('stepsForm').style.display = name === 'iar' ? '' : 'none';
+  ['buildBtn', 'rebuildBtn', 'targetsBtn', 'flashBtn', 'debugBtn', 'sessionsBtn', 'logBtn', 'connectBtn', 'memBtn', 'runBtn', 'stepsBtn',
+   'resumeBtn', 'pauseBtn', 'stepOverBtn', 'stepInBtn', 'stepOutBtn', 'restartBtn', 'evalBtn']
     .forEach(function (id) { $(id).disabled = !hasAdapter; });
   $('toolTitle').textContent = tl ? (tl.vendor + ' ' + tl.name + (tl.version ? ' ' + tl.version : '')) : name;
   renderTools();
   $('toolDetail').textContent = tl ? tl.note : '';
+  renderTarget();
   return loadStatus().catch(function () { /* status says */ });
 }
 
@@ -339,6 +384,7 @@ function build(mode) {
   var config = $('buildConfig').value.trim() || (active === 'ccs' ? 'Release' : 'Debug');
   if (active === 'ccs') return runOp('ccs_build', { project: project, configuration: config });
   if (active === 'iar') return runOp('iar_build', { project: project, configuration: config, mode: mode || $('buildMode').value });
+  if (active === 'csolution') return runOp('csolution_build', { solution: project, target: config || undefined, mode: mode || 'build' });
   return runOp('keil_build', { project: project, target: config, mode: mode || 'build' });
 }
 
@@ -351,6 +397,20 @@ function flash() {
     return runOp('ccs_flash', { ccxml: ccxml, image: image });
   }
   if (active === 'iar') return runOp('iar_flash', { project: project, configuration: config, image: image || undefined });
+  if (active === 'jlink') {
+    if (!image) { setStatus(t('note-need-image'), true); return Promise.reject(); }
+    return runOp('jlink_flash', { image: image, device: $('jlinkDevice').value.trim(), interface: $('jlinkInterface').value,
+                                  speed: Number($('jlinkSpeed').value) || 4000, address: $('probeAddress').value.trim() || undefined });
+  }
+  if (active === 'openocd') {
+    if (!image) { setStatus(t('note-need-image'), true); return Promise.reject(); }
+    return runOp('openocd_flash', { image: image, interface: $('ocdInterface').value.trim(), target: $('ocdTarget').value.trim(),
+                                    address: $('probeAddress').value.trim() || undefined, searchDir: $('ocdDir').value.trim() || undefined });
+  }
+  if (active === 'csolution') {
+    if (!image) { setStatus(t('note-need-run-file'), true); return Promise.reject(); }
+    return runOp('pyocd_flash', { runFile: image });
+  }
   return runOp('keil_flash', { project: project, target: config || undefined });
 }
 
@@ -361,12 +421,37 @@ function runToBreakpoint() {
                             breakpoint: breakText || undefined, timeoutSeconds: limit });
 }
 
+function runDebugSteps() {
+  var steps = $('debugSteps').value.trim();
+  if (!steps) { setStatus(t('note-iar-steps'), true); return Promise.reject(); }
+  return runOp('iar_debug', { project: currentProject(), configuration: $('buildConfig').value.trim() || 'Debug',
+                             steps: steps });
+}
+
+// Run control of the CCS session chosen in the memory form (or the
+// active one when none is chosen).
+function runControl(name, extra) {
+  var params = { sessionId: $('memSession').value || undefined };
+  Object.keys(extra || {}).forEach(function (k) { params[k] = extra[k]; });
+  return runOp(name, params);
+}
+
+function evaluateExpr() {
+  var expression = $('evalExpr').value.trim();
+  if (!expression) { setStatus(t('note-ccs-run'), true); return Promise.reject(); }
+  return runControl('ccs_evaluate', { expression: expression });
+}
+
 function readMemory() {
   var address = $('memAddress').value.trim();
   var bytes = Number($('memBytes').value) || 64;
   if (active === 'iar') {
     return runOp('iar_read_memory', { project: currentProject(), configuration: $('buildConfig').value.trim() || 'Debug',
                                      address: address, bytes: bytes });
+  }
+  if (active === 'jlink') {
+    return runOp('jlink_read_memory', { device: $('jlinkMemDevice').value.trim() || $('jlinkDevice').value.trim(),
+                                         address: address, bytes: bytes, interface: $('jlinkInterface').value });
   }
   var session = $('memSession').value;
   if (!session) { setStatus(t('note-ccs-memory'), true); return Promise.reject(); }
@@ -384,8 +469,54 @@ function listSessions() {
       sel.appendChild(o);
     });
     if (!(sessions || []).length) setStatus(t('note-no-sessions'));
+    setTarget('ccs', [{ k: t('target-sessions'), v: (sessions || []).length ? (sessions || []).map(function (s) { return s.id + ' ' + (s.name || ''); }).join(', ') : t('target-none') }]
+      .concat((TARGET.ccs || []).filter(function (f) { return f.k !== t('target-sessions'); })));
     return sessions;
   });
+}
+
+// ---- target view --------------------------------------------------------------------
+// What the last operations saw on the target, per toolchain. A fact is
+// {k, v}; it is set by the operation that learned it, never inferred.
+var TARGET = { ccs: [], iar: [], keil: [] };
+
+function setTarget(tool, facts) {
+  TARGET[tool] = facts || [];
+  renderTarget();
+}
+
+function addTarget(tool, fact) {
+  var facts = (TARGET[tool] || []).filter(function (f) { return f.k !== fact.k; });
+  setTarget(tool, facts.concat([fact]));
+}
+
+function shortValue(v) {
+  var text = (typeof v === 'string') ? v : JSON.stringify(v);
+  if (text === undefined) text = String(v);
+  return text.length > 120 ? text.slice(0, 117) + '...' : text;
+}
+
+function renderTarget() {
+  var facts = TARGET[active] || [];
+  var body = $('targetBody');
+  body.textContent = '';
+  $('targetTable').hidden = facts.length === 0;
+  $('targetEmpty').hidden = facts.length > 0;
+  $('targetEmpty').textContent = active === 'iar' ? t('note-target-iar') : t('target-none');
+  facts.forEach(function (f) {
+    var tr = document.createElement('tr');
+    var k = document.createElement('td'); k.className = 'name'; k.textContent = f.k;
+    var v = document.createElement('td'); v.textContent = shortValue(f.v);
+    tr.appendChild(k); tr.appendChild(v);
+    body.appendChild(tr);
+  });
+}
+
+function targetRefresh() {
+  if (active === 'iar') { setStatus(t('note-target-iar')); return Promise.resolve(); }
+  if (active === 'ccs') return runOp('ccs_sessions', {});
+  setStatus(t('note-keil-windows'));
+  return Promise.resolve();
 }
 
 // ---- result rendering ----------------------------------------------------------------
@@ -450,10 +581,10 @@ function showMemory(words) {
 function round(seconds) { return seconds === undefined ? '—' : (Math.round(seconds * 10) / 10); }
 
 // The one-line verdict and the lines that explain it, per operation.
-function renderValue(name, r) {
+function renderValue(name, r, params) {
   resetResult();
   var ok = r && (r['ok?'] !== false);
-  if (name === 'ccs_build' || name === 'iar_build' || name === 'keil_build') {
+  if (name === 'ccs_build' || name === 'iar_build' || name === 'keil_build' || name === 'csolution_build') {
     if (r['ok?']) {
       badge(true, r.warnings ? fmt('phrase-warnings-only', round(r.seconds)) : fmt('phrase-build-ok', round(r.seconds), r.errors || 0, r.warnings || 0));
     } else {
@@ -464,16 +595,30 @@ function renderValue(name, r) {
     showLog(r.log);
     return;
   }
-  if (name === 'ccs_flash' || name === 'iar_flash' || name === 'keil_flash') {
+  if (name === 'ccs_flash' || name === 'iar_flash' || name === 'keil_flash' || name === 'jlink_flash' || name === 'openocd_flash' || name === 'pyocd_flash') {
     badge(ok, ok ? fmt('phrase-flash-ok', round(r.seconds)) : fmt('phrase-flash-failed', r.exit));
     showOutput(r.output);
     showLog(r.log);
     return;
   }
-  if (name === 'ccs_read_memory' || name === 'iar_read_memory') {
+  if (name === 'ccs_read_memory' || name === 'iar_read_memory' || name === 'jlink_read_memory') {
     badge(ok, fmt('phrase-done', t('section-memory'), round(r.seconds)));
     if (r.words) showMemory(r.words);
     else showOutput(JSON.stringify(r, null, 2));
+    addTarget(name === 'iar_read_memory' ? 'iar' : (name === 'jlink_read_memory' ? 'jlink' : 'ccs'),
+              { k: t('target-memory'), v: fmt('target-memory-at', r.address || ((r.words || [])[0] || {}).address || '?', r.bytes || (r.words || []).length * 4) });
+    return;
+  }
+  if (name === 'ccs_connect') {
+    addTarget('ccs', { k: t('target-connected'), v: params.coreId + ' / ' + params.sessionId });
+    badge(true, fmt('phrase-done', name, ''));
+    showOutput(JSON.stringify(r, null, 2));
+    return;
+  }
+  if (name === 'ccs_state') {
+    addTarget('ccs', { k: t('target-state'), v: r });
+    badge(true, fmt('phrase-done', name, ''));
+    showOutput(JSON.stringify(r, null, 2));
     return;
   }
   if (name === 'iar_run') {
@@ -481,6 +626,18 @@ function renderValue(name, r) {
     badge(true, fmt(phrase, r.pc || '?', r.seconds || 0));
     showOutput(r.output);
     showLog(r.log);
+    addTarget('iar', { k: t('target-last-run'), v: fmt(phrase, r.pc || '?', r.seconds || 0) });
+    addTarget('iar', { k: t('target-pc'), v: r.pc || '?' });
+    return;
+  }
+  if (name === 'iar_debug') {
+    var entries = r.steps || [];
+    var failed = entries.filter(function (s) { return !s['ok?']; }).length;
+    badge(failed === 0, fmt('phrase-steps', entries.length, failed, round(r.seconds)));
+    showOutput(entries.map(function (s) {
+      return s.step + ' => ' + (s['ok?'] ? JSON.stringify(s.result, null, 1) : 'ERROR: ' + s.error);
+    }).join('\n\n'));
+    addTarget('iar', { k: t('target-last-run'), v: fmt('phrase-steps', entries.length, failed, round(r.seconds)) });
     return;
   }
   if (name === 'ccs_log_tail' || name === 'log_tail') {
@@ -499,14 +656,27 @@ function renderValue(name, r) {
     showOutput((r || []).map(function (s) { return s.id + '  ' + (s.name || ''); }).join('\n'));
     return;
   }
-  if (name === 'ccs_connect' || name === 'ccs_state' || name === 'ccs_disconnect' || name === 'ccs_terminate') {
+  if (name === 'ccs_disconnect' || name === 'ccs_terminate') {
+    setTarget('ccs', (TARGET.ccs || []).filter(function (f) { return f.k !== t('target-connected') && f.k !== t('target-state'); }));
     badge(true, fmt('phrase-done', name, ''));
     showOutput(JSON.stringify(r, null, 2));
     return;
   }
-  if (name === 'keil_targets') {
+  if (name === 'keil_targets' || name === 'csolution_targets') {
     badge(true, (r.targets || []).join(', '));
     showOutput((r.targets || []).join('\n'));
+    return;
+  }
+  if (name === 'ccs_resume' || name === 'ccs_pause' || name === 'ccs_step' || name === 'ccs_restart' || name === 'ccs_reset' || name === 'ccs_load') {
+    badge(ok, fmt('phrase-done', name, ''));
+    showOutput(JSON.stringify(r, null, 2));
+    addTarget('ccs', { k: t('target-state'), v: r.state || r });
+    return;
+  }
+  if (name === 'ccs_evaluate') {
+    badge(ok, fmt('phrase-done', name, ''));
+    showOutput(JSON.stringify(r, null, 2));
+    addTarget('ccs', { k: params.expression, v: (r && r.result !== undefined) ? r.result : JSON.stringify(r) });
     return;
   }
   badge(ok, fmt('phrase-done', name, ''));
@@ -581,6 +751,7 @@ function boot() {
   $('buildForm').addEventListener('submit', function (ev) { ev.preventDefault(); build(); });
   $('rebuildBtn').addEventListener('click', function () { build('build'); });
   $('targetsBtn').addEventListener('click', function () {
+    if (active === 'csolution') return runOp('csolution_targets', { solution: currentProject() });
     runOp('keil_targets', { project: currentProject() });
   });
   $('flashForm').addEventListener('submit', function (ev) { ev.preventDefault(); flash(); });
@@ -595,6 +766,15 @@ function boot() {
   $('logBtn').addEventListener('click', function () { runOp('ccs_log_tail', { lines: 80 }); });
   $('memoryForm').addEventListener('submit', function (ev) { ev.preventDefault(); readMemory(); });
   $('runForm').addEventListener('submit', function (ev) { ev.preventDefault(); runToBreakpoint(); });
+  $('stepsForm').addEventListener('submit', function (ev) { ev.preventDefault(); runDebugSteps(); });
+  $('runControlForm').addEventListener('submit', function (ev) { ev.preventDefault(); evaluateExpr(); });
+  $('resumeBtn').addEventListener('click', function () { runControl('ccs_resume'); });
+  $('pauseBtn').addEventListener('click', function () { runControl('ccs_pause'); });
+  $('stepOverBtn').addEventListener('click', function () { runControl('ccs_step', { kind: 'over' }); });
+  $('stepInBtn').addEventListener('click', function () { runControl('ccs_step', { kind: 'into' }); });
+  $('stepOutBtn').addEventListener('click', function () { runControl('ccs_step', { kind: 'out' }); });
+  $('restartBtn').addEventListener('click', function () { runControl('ccs_restart'); });
+  $('targetBtn').addEventListener('click', targetRefresh);
   $('connectBtn').addEventListener('click', function () {
     var session = $('memSession').value;
     if (!session) { setStatus(t('note-ccs-memory'), true); return; }

@@ -8,6 +8,24 @@ semver.
 
 ### Added
 
+- **CCS run control** (`shared/engine/ccs.rkt`, `shared/engine/ops.rkt`):
+  the remaining debug-service verbs behind one table — `ccs_resume`
+  (returns when the target halts again), `ccs_pause`, `ccs_step`
+  (`kind` over|into|out), `ccs_restart`, `ccs_reset`, `ccs_load`,
+  `ccs_evaluate`, `ccs_stack`, `ccs_variables`, `ccs_breakpoint_set`,
+  `ccs_breakpoint_remove`, `ccs_breakpoints`, `ccs_breakpoints_clear` and
+  `ccs_output` (C I/O console). `sessionId` is optional and falls back to
+  the active session. The workbench gets a run-control row (resume, pause,
+  the three steps, restart, evaluate) for the session chosen in the
+  memory form. Verified against a live XDS110 session on AM261x
+  (launch, connect, load, evaluate, stack, step, restart, debug output):
+  IDE-style paths keep the slash after the drive letter (every launch
+  failed on "Unable to read file" before), breakpoint calls take
+  `sessionId`, `ccs_load` reports the call's outcome,
+  `ccs_resume`/`ccs_step` wait until the target has actually run and
+  halted again, and `ccs_output` carries the target's debug output
+  beside the C IO text. A breakpoint set through the service is listed
+  but not honoured on `continue` (vendor side, documented).
 - **IAR adapter** (`shared/engine/iar.rkt`): `iar_status`, `iar_build`
   (`iarbuild -make|-build -log all`, error/warning counts and the
   diagnostic lines, full log saved), `iar_flash` (the project's batch
@@ -20,6 +38,41 @@ semver.
   reports the PC where the target stopped — at the breakpoint or at the
   time limit — in one batch session that releases the probe at the end.
   The workbench has a matching "Run to breakpoint" form.
+- **IAR debug sessions** (`shared/engine/thrift.rkt`,
+  `shared/engine/iar-cspy.rkt`): a Racket client of C-SPY's Thrift
+  services (the interface IAR's own `cspy-py` drives, taken from its
+  published IDL; no vendor code is bundled or imported). Jig starts
+  `CSpyServer2` itself, answers the frontend, library-support and event
+  callbacks, loads the project's image with its own debug settings and
+  offers `iar_debug`: one session that runs a plan of steps — `run`,
+  `go`, `step`, `halt`, `break`, `remove`, `breakpoints`, `eval`,
+  `locals`, `stack`, `registers`, `memory`, `terminal`, `state` — and
+  answers each step's result or error text, then releases the probe.
+  The session settings come from the same `iarbuild -cspybat_cmds`
+  files the batch tools use (`iar_session-configuration`), so the probe,
+  interface, flash loader and device macros are the project's own.
+  `startSession` is byte-identical to the vendor client's; a loopback
+  test covers the protocol, oneway callbacks and the vendor's bool
+  encoding.
+- **csolution adapter** (`shared/engine/csolution.rkt`): `csolution_status`
+  (cbuild and pyOCD on this host; `CSOLUTION_EXE`, `CBUILD_EXE` and
+  `PYOCD_EXE` override the lookup), `csolution_targets` (the `target-types`
+  of the solution file), `csolution_build` (`cbuild <solution>
+  --active <target-type> [--rebuild]`, log saved, error and warning
+  counts) and `pyocd_flash` (`pyocd load --cbuild-run <file>`, the file
+  found by target under the solution directory or given explicitly). The
+  workbench has the same status, build and flash forms as the other
+  toolchains.
+- **Probe tools** (`shared/engine/probe.rkt`): `jlink_status`,
+  `jlink_flash` (J-Link Commander with a command file: `loadfile`,
+  reset, go; the device is named on the command line so Commander
+  never asks), `jlink_read_memory` (`mem32`), `openocd_status` and
+  `openocd_flash` (OpenOCD's `program ... verify reset exit`). Each
+  action is one process run that connects, does its work and
+  disconnects; the words of a missing probe or target come back as
+  `err-probe-target` with the tool's output. The workbench shows the
+  probe forms (device, interface, speed, config files) and a target
+  panel with what the last operations saw.
 - **Keil adapter** (`shared/engine/keil.rkt`): `keil_status`,
   `keil_targets`, `keil_build` (`UV4.exe -b|-r -j0 -o log`, exit codes
   as the µVision guide states them) and `keil_flash` (`UV4.exe -f`).

@@ -17,6 +17,8 @@
 
 三个适配器：Code Composer Studio（工具发现、无界面编译、经 UniFlash `dslite` 烧录、经 IDE 的 MCP 服务做调试会话与读内存）、IAR Embedded Workbench（`iarbuild` 编译，`cspybat` 按工程自己的调试设置下载和读内存）、Keil MDK（`UV4.exe` 编译、重编、下载、目标列表）。桌面工作台三者通用。声明支持 macOS、Windows、Linux 三个桌面平台；Agent 入口在有 Racket 和厂商工具的任何系统上都能运行（µVision 只有 Windows 版）。
 
+CCS 调试服务目前做不到的（CCS 21.0，在 AM261x + XDS110 的真实会话上验证）：通过它设置的断点会出现在 IDE 的列表里，但 `continue` 之后目标并没有停在断点上，暂时用单步和 `restart` 来定位；C IO 控制台流要等程序往里写过才存在，`ccs_output` 同时返回目标自身的调试输出。IDE 启动 AI 服务之前必须先信任工作区文件夹——每个文件夹在 IDE 里做一次。
+
 ## 安装
 
 尚未发布安装包。从源码构建运行（需要 Racket，然后装 glaze）：
@@ -49,6 +51,11 @@ racket app/cli.rkt ccs_flash ccxml=/path/target.ccxml image=/path/app.out
 racket app/cli.rkt ccs_debug_launch workspace=/path/workspace ccxml=/path/target.ccxml
 racket app/cli.rkt ccs_sessions
 racket app/cli.rkt ccs_read_memory sessionId=1 coreId=0 address=0x60080000 bytes=64
+racket app/cli.rkt ccs_resume sessionId=1
+racket app/cli.rkt ccs_step sessionId=1 kind=over
+racket app/cli.rkt ccs_evaluate sessionId=1 expression=g_state
+racket app/cli.rkt ccs_stack sessionId=1
+racket app/cli.rkt ccs_breakpoint_set sessionId=1 source=/path/app.c line=42
 racket app/cli.rkt ccs_log_tail lines=80
 racket app/cli.rkt iar_build project=/path/to/demo.ewp configuration=Debug
 racket app/cli.rkt iar_flash project=/path/to/demo.ewp configuration=Debug
@@ -57,6 +64,12 @@ racket app/cli.rkt iar_run project=/path/to/demo.ewp breakpoint=main timeoutSeco
 racket app/cli.rkt keil_targets project=/path/to/demo.uvprojx
 racket app/cli.rkt keil_build project=/path/to/demo.uvprojx target=Flash
 racket app/cli.rkt keil_flash project=/path/to/demo.uvprojx target=Flash
+racket app/cli.rkt jlink_flash image=app.hex device=STM32F103ZE interface=SWD
+racket app/cli.rkt jlink_read_memory device=STM32F103ZE address=0x20000000 bytes=64
+racket app/cli.rkt openocd_flash image=app.bin address=0x08000000 interface=interface/stlink.cfg target=target/stm32f4x.cfg
+racket app/cli.rkt csolution_targets solution=/path/to/demo.csolution.yml
+racket app/cli.rkt csolution_build solution=/path/to/demo.csolution.yml target=MyBoard
+racket app/cli.rkt pyocd_flash runFile=/path/to/out/MyBoard+app.cbuild-run.yml
 ```
 
 编译和烧录不需要 IDE 在运行。IAR 的下载和读内存先用 `iarbuild -cspybat_cmds` 生成工程的批处理调试配置，再用 `cspybat` 按它运行（探针、接口和 flash loader 都来自工程的 `.ewd`）；镜像文件必须先存在——先 `iar_build`，或者传入 `image=`。Keil 以隐藏窗口方式运行 `UV4.exe`；有警告不算失败，有错误才算。调试会话需要 Code Composer Studio 已打开对应工作区，并且启用过一次它的 AI 助手集成（Help > Get Started with AI）；`ccs_status` 会报告该服务是否在运行、端口是多少。启动会话失败时，错误的 detail 里带着这次尝试期间 IDE 写下的日志行。

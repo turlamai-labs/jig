@@ -76,7 +76,7 @@
             <div class="actions">
               <button type="submit" class="primary" id="buildBtn"></button>
               <button type="button" id="rebuildBtn" data-for="iar keil"></button>
-              <button type="button" id="targetsBtn" data-for="keil"></button>
+              <button type="button" id="targetsBtn" data-for="keil csolution"></button>
             </div>
           </form>
 
@@ -89,6 +89,50 @@
               <label for="flashImage" id="lblImage"></label>
               <input id="flashImage" spellcheck="false" autocomplete="off">
             </div>
+            <!-- Probe tools name the target themselves: the J-Link device
+                 and interface, the OpenOCD config files. -->
+            <div class="grid2" data-for="jlink">
+              <div class="field" data-for="jlink">
+                <label for="jlinkDevice" id="lblDevice"></label>
+                <input id="jlinkDevice" placeholder="STM32F103ZE" spellcheck="false" autocomplete="off">
+              </div>
+              <div class="field" data-for="jlink">
+                <label for="jlinkInterface" id="lblInterface"></label>
+                <select id="jlinkInterface">
+                  <option value="SWD">SWD</option>
+                  <option value="JTAG">JTAG</option>
+                  <option value="ICSP">ICSP</option>
+                  <option value="SPI">SPI</option>
+                  <option value="CJTAG">cJTAG</option>
+                  <option value="FINE">FINE</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid2">
+              <div class="field" data-for="jlink">
+                <label for="jlinkSpeed" id="lblSpeed"></label>
+                <input id="jlinkSpeed" value="4000" inputmode="numeric" spellcheck="false" autocomplete="off">
+              </div>
+              <div class="field" data-for="jlink openocd">
+                <label for="probeAddress" id="lblBinAddress"></label>
+                <input id="probeAddress" placeholder="0x08000000" spellcheck="false" autocomplete="off">
+              </div>
+            </div>
+            <div class="field" data-for="openocd">
+              <label for="ocdInterface" id="lblOcdInterface"></label>
+              <input id="ocdInterface" placeholder="interface/jlink.cfg" spellcheck="false" autocomplete="off">
+            </div>
+            <div class="grid2">
+              <div class="field" data-for="openocd">
+                <label for="ocdTarget" id="lblOcdTarget"></label>
+                <input id="ocdTarget" placeholder="target/stm32f4x.cfg" spellcheck="false" autocomplete="off">
+              </div>
+              <div class="field" data-for="openocd">
+                <label for="ocdDir" id="lblOcdDir"></label>
+                <input id="ocdDir" spellcheck="false" autocomplete="off">
+              </div>
+            </div>
+            <p class="note" id="probeNote" data-for="jlink openocd"></p>
             <div class="actions">
               <button type="submit" class="primary" id="flashBtn"></button>
             </div>
@@ -108,6 +152,17 @@
             <p class="note" id="runNote"></p>
             <div class="actions">
               <button type="submit" class="primary" id="runBtn"></button>
+            </div>
+          </form>
+
+          <form id="stepsForm" class="stack" data-for="iar">
+            <div class="field">
+              <label for="debugSteps" id="lblSteps"></label>
+              <textarea id="debugSteps" rows="3" spellcheck="false">run main; locals; stack; registers</textarea>
+            </div>
+            <p class="note" id="stepsNote"></p>
+            <div class="actions">
+              <button type="submit" class="primary" id="stepsBtn"></button>
             </div>
           </form>
         </div>
@@ -147,6 +202,10 @@
               </div>
             </div>
             <div class="grid2">
+              <div class="field" data-for="jlink">
+                <label for="jlinkMemDevice" id="lblMemDevice"></label>
+                <input id="jlinkMemDevice" placeholder="STM32F103ZE" spellcheck="false" autocomplete="off">
+              </div>
               <div class="field">
                 <label for="memAddress" id="lblAddress"></label>
                 <input id="memAddress" value="0x8000000" spellcheck="false" autocomplete="off">
@@ -162,7 +221,41 @@
             </div>
             <p class="note" id="memNote" data-for="ccs"></p>
           </form>
+
+          <form id="runControlForm" class="stack" data-for="ccs">
+            <div class="field">
+              <label for="evalExpr" id="lblEval"></label>
+              <input id="evalExpr" placeholder="g_state" spellcheck="false" autocomplete="off">
+            </div>
+            <div class="actions">
+              <button type="button" id="resumeBtn"></button>
+              <button type="button" id="pauseBtn"></button>
+              <button type="button" id="stepOverBtn"></button>
+              <button type="button" id="stepInBtn"></button>
+              <button type="button" id="stepOutBtn"></button>
+              <button type="button" id="restartBtn"></button>
+              <button type="submit" class="primary" id="evalBtn"></button>
+            </div>
+            <p class="note" id="runControlNote"></p>
+          </form>
         </div>
+      </div>
+    </section>
+
+    <!-- The target as the last operations saw it: sessions, the core
+         connected, the last stop, the last memory read. Nothing here is
+         guessed; an action on the toolchain updates it. -->
+    <section class="panel" id="targetPanel" aria-label="Target">
+      <div class="panel-head">
+        <span id="targetHead"></span>
+        <span class="spacer"></span>
+        <button type="button" class="quiet" id="targetBtn"></button>
+      </div>
+      <div class="panel-body" style="padding:0">
+        <table class="trace" id="targetTable" hidden>
+          <tbody id="targetBody"></tbody>
+        </table>
+        <p class="note" id="targetEmpty"></p>
       </div>
     </section>
 

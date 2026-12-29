@@ -35,6 +35,7 @@
          ccs-log-mark
          ccs-log-since
          ccs-diagnose
+         uri-style-path
          ccs-call
          ccs-debug-call
          ccs-build
@@ -47,6 +48,23 @@
          ccs-read-memory
          ccs-disconnect
          ccs-terminate
+         ccs-resume
+         ccs-pause
+         ccs-step
+         ccs-restart
+         ccs-reset
+         ccs-load-program
+         ccs-wait-halted
+         ccs-breakpoint-set
+         ccs-breakpoint-remove
+         ccs-breakpoints
+         ccs-breakpoints-clear
+         ccs-evaluate
+         ccs-stack
+         ccs-variables
+         ccs-output
+         ccs-debug-output
+         ccs-cpu-name
          current-http-post
          current-ccs-ai-dir
          current-ccs-log-path
@@ -199,7 +217,7 @@
     (for/list ([line (in-list lines)]
                #:when (and (regexp-match? problem line) (not (regexp-match? noise line))))
       (string-trim (if (> (string-length line) 300) (string-append (substring line 0 300) "…") line))))
-  (take-right hits (min limit (length hits))))
+  (if (null? hits) '() (take-right hits (min limit (length hits)))))
 
 ;; Status of the IDE service: what is installed, whether the service is up
 ;; and on which port, and where the log is.
@@ -415,12 +433,13 @@
                         (hash 'reply (hash-ref reply 'text)
                               'log (ccs-diagnose (ccs-log-since mark))))])))
 
-;; The IDE spells Windows paths as /c:/dir/file in its configuration files.
+;; The IDE spells Windows paths as /c:/dir/file in its configuration files
+;; and reads them back itself; a plain C:\dir\file loses its escapes.
 (define (uri-style-path p)
-  (define s (path->string (path->complete-path p)))
-  (define m (regexp-match #px"^([A-Za-z]):\\\\?(.*)" s))
+  (define s (string-replace (path->string (path->complete-path p)) "\\" "/"))
+  (define m (regexp-match #px"^([A-Za-z]):(.*)" s))
   (if m
-      (string-append "/" (string-downcase (cadr m)) ":" (string-replace (caddr m) "\\" "/"))
+      (string-append "/" (string-downcase (cadr m)) ":" (caddr m))
       s))
 
 (define (write-attach-configuration! workspace target)
@@ -466,7 +485,7 @@
                                           (hash "sessionId" session-id "coreId" core-id))))
 
 (define (ccs-target-state session-id)
-  (require-session-result (ccs-debug-call "getTargetState" (session-argument session-id))))
+  (require-session-result (ccs-debug-call "getTargetState" (target-arguments session-id #f))))
 
 (define (ccs-read-memory session-id core-id address bytes)
   (require-session-result (ccs-debug-call "readMemory"
@@ -479,3 +498,112 @@
 
 (define (ccs-terminate session-id)
   (require-session-result (ccs-debug-call "terminate" (session-argument session-id))))
+
+;; ---- run control, breakpoints, inspection ---------------------------------
+
+;; Arguments of a core in a session; the IDE runs one session, so both
+;; may be left out and the server uses the active ones.
+(define (target-arguments session-id core-id)
+  (define arguments (make-hash (if session-id (list (cons "sessionId" session-id)) '())))
+  (when core-id (hash-set! arguments "coreId" core-id))
+  arguments)
+
+;; Run control. The server answers when the command is accepted, not
+;; when the target halts again; ccs-wait-halted does that.
+(define (ccs-resume session-id)
+  (require-session-result (ccs-debug-call "continue" (target-arguments session-id #f))))
+(define (ccs-pause session-id)
+  (require-session-result (ccs-debug-call "pause" (target-arguments session-id #f))))
+(define (ccs-step session-id kind)
+  (define tool (case kind [(over) "stepOver"] [(into) "stepIn"] [(out) "stepOut"]
+                  [else (raise-jig-error 'err-arg (format "unknown step: ~a" kind))]))
+  (require-session-result (ccs-debug-call tool (target-arguments session-id #f))))
+(define (ccs-restart session-id)
+  (require-session-result (ccs-debug-call "restart" (target-arguments session-id #f))))
+(define (ccs-reset session-id)
+  (require-session-result (ccs-debug-call "reset" (target-arguments session-id #f))))
+
+;; Load a program into the connected core; the IDE runs to main. The
+;; server answers with the plain word "Success", so the answer is
+;; whether the call succeeded.
+(define (ccs-load-program program [session-id #f] [core-id #f])
+  (unless (file-exists? program) (raise-jig-error 'err-path-missing program))
+  (define arguments (target-arguments session-id core-id))
+  (hash-set! arguments "programUri" (uri-style-path (path->complete-path program)))
+  (define reply (ccs-debug-call "loadProgram" arguments))
+  (unless (hash-ref reply 'ok?) (raise-jig-error 'err-ccs-target (hash-ref reply 'text)))
+  (or (hash-ref reply 'value) 'loaded))
+
+;; Wait until the target is no longer running (a step, a resume up to a
+;; breakpoint, or a pause) or the time limit passes; answers the state.
+;; The server reports "Halted" for a moment after accepting a resume,
+;; so a halt only counts once the target has been seen running, or
+;; after a short grace period for a target that halts immediately.
+(define (ccs-wait-halted [session-id #f] [timeout-s 10.0])
+  (define now (current-inexact-milliseconds))
+  (define deadline (+ now (* 1000 timeout-s)))
+  (define grace (+ now 2000))
+  (define seen-running #f)
+  (define (running? state)
+    (and (hash? state) (string-ci=? (format "~a" (hash-ref state 'state "")) "RUNNING")))
+  (let loop ()
+    (define state (ccs-target-state session-id))
+    (cond
+      [(running? state) (set! seen-running #t) (sleep 0.1) (loop)]
+      [(or seen-running (> (current-inexact-milliseconds) grace) (> (current-inexact-milliseconds) deadline)) state]
+      [else (sleep 0.1) (loop)])))
+
+;; Breakpoints. A source breakpoint takes the full path of the file and
+;; the line; the server answers the breakpoint with its id. Every call
+;; names its session when one is given, the active one otherwise. The
+;; source path goes in the IDE's /c:/... spelling, the one the stack
+;; frames carry, so the IDE resolves the file.
+(define (ccs-breakpoint-set source line [session-id #f])
+  (unless (file-exists? source) (raise-jig-error 'err-path-missing source))
+  (define arguments (target-arguments session-id #f))
+  (hash-set! arguments "sourcePath" (uri-style-path source))
+  (hash-set! arguments "line" line)
+  (require-session-result (ccs-debug-call "setSourceBreakpoint" arguments)))
+(define (ccs-breakpoint-remove breakpoint-id [session-id #f])
+  (define arguments (target-arguments session-id #f))
+  (hash-set! arguments "breakpointId" breakpoint-id)
+  (require-session-result (ccs-debug-call "removeBreakpoint" arguments)))
+;; The IDE lists breakpoints under "_id"; callers get "id" like the
+;; answer of setting one, with the file and the 1-based line.
+(define (ccs-breakpoints [session-id #f])
+  (define listed (require-session-result (ccs-debug-call "getBreakpoints" (target-arguments session-id #f))))
+  (for/list ([bp (in-list (if (list? listed) listed '()))] #:when (hash? bp))
+    (define location (hash-ref bp 'location (hasheq)))
+    (define range (hash-ref location 'range '()))
+    (hash 'id (hash-ref bp '_id (hash-ref bp 'id #f))
+          'enabled? (hash-ref bp 'enabled #f)
+          'file (hash-ref (hash-ref location 'uri (hasheq)) 'path #f)
+          'line (if (pair? range) (add1 (hash-ref (car range) 'line 0)) #f))))
+(define (ccs-breakpoints-clear [session-id #f])
+  (require-session-result (ccs-debug-call "clearBreakpoints" (target-arguments session-id #f))))
+
+;; Inspection: an expression or register in a frame, the stack, the
+;; locals of the top frame (and, given a reference, a nested variable).
+(define (ccs-evaluate expression [session-id #f] [core-id #f] [frame-id #f])
+  (define arguments (target-arguments session-id core-id))
+  (hash-set! arguments "expression" expression)
+  (when frame-id (hash-set! arguments "frameId" frame-id))
+  (require-session-result (ccs-debug-call "evaluate" arguments)))
+(define (ccs-stack [session-id #f])
+  (require-session-result (ccs-debug-call "getStackFrames" (target-arguments session-id #f))))
+(define (ccs-variables core-id [session-id #f] [reference #f])
+  (define arguments (target-arguments session-id core-id))
+  (hash-set! arguments "coreId" core-id)
+  (when reference (hash-set! arguments "variablesReference" reference))
+  (require-session-result (ccs-debug-call "getVariables" arguments)))
+
+;; What the program wrote through the C IO console (printf and friends)
+;; and the target's own debug output, since the last read.
+(define (ccs-output cpu-name [max-chars 4000])
+  (require-session-result (ccs-debug-call "readFromCioConsole" (hash "cpuName" cpu-name "maxChars" max-chars))))
+(define (ccs-debug-output cpu-name [max-chars 4000])
+  (require-session-result (ccs-debug-call "readFromDebugOutput" (hash "cpuName" cpu-name "maxChars" max-chars))))
+;; The CPU name the console tools take: the last segment of a core name.
+(define (ccs-cpu-name core-name)
+  (define parts (string-split (format "~a" core-name) "/"))
+  (if (pair? parts) (last parts) (format "~a" core-name)))
