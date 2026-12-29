@@ -162,13 +162,13 @@
   (run (lambda () (halted-after ccs-resume input))))
 
 (define (handler/ccs-pause input)
-  (run (lambda () (hash 'state (halted-after ccs-pause input)))))
+  (run (lambda () (halted-after ccs-pause input))))
 
 (define (handler/ccs-step input)
   (run (lambda ()
          (define kind (string->symbol (opt input "kind" "over")))
          (hash 'kind kind
-               'state (halted-after (lambda (session) (ccs-step session kind)) input)))))
+               'state (hash-ref (halted-after (lambda (session) (ccs-step session kind)) input) 'state)))))
 
 (define (handler/ccs-restart input)
   (run (lambda () (ccs-restart (maybe input "sessionId")) 'done)))
