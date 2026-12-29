@@ -206,17 +206,23 @@
 (define (handler/ccs-breakpoints-clear input)
   (run (lambda () (ccs-breakpoints-clear (maybe input "sessionId")))))
 
-;; The console text of every core of the session, each under its CPU name.
+;; The console text of every core of the session, each under its CPU
+;; name: what the program wrote through C IO (printf and friends) and
+;; what the target itself printed (GEL and startup messages). A C IO
+;; stream exists only once the program has written through it.
 (define (handler/ccs-output input)
   (run (lambda ()
          (define session (maybe input "sessionId"))
+         (define max-chars (opt input "maxChars" 4000))
          (define cores
            (with-handlers ([exn:fail:jig? (lambda (_) '())]) (ccs-cores session)))
          (define names
            (for/list ([core (in-list cores)] #:when (hash? core))
              (ccs-cpu-name (or (hash-ref core 'name #f) (hash-ref core 'cpuName #f) ""))))
          (for/list ([name (in-list (filter (lambda (name) (not (string=? name ""))) names))])
-           (hash 'cpu name 'text (ccs-output name (opt input "maxChars" 4000)))))))
+           (hash 'cpu name
+                 'text (with-handlers ([exn:fail:jig? (lambda (_) "")]) (ccs-output name max-chars))
+                 'debug (with-handlers ([exn:fail:jig? (lambda (_) "")]) (ccs-debug-output name max-chars)))))))
 
 ;; ---- IAR ------------------------------------------------------------------------
 

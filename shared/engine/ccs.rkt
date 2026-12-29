@@ -536,30 +536,49 @@
 
 ;; Wait until the target is no longer running (a step, a resume up to a
 ;; breakpoint, or a pause) or the time limit passes; answers the state.
+;; The server reports "Halted" for a moment after accepting a resume,
+;; so a halt only counts once the target has been seen running, or
+;; after a short grace period for a target that halts immediately.
 (define (ccs-wait-halted [session-id #f] [timeout-s 10.0])
-  (define deadline (+ (current-inexact-milliseconds) (* 1000 timeout-s)))
+  (define now (current-inexact-milliseconds))
+  (define deadline (+ now (* 1000 timeout-s)))
+  (define grace (+ now 2000))
+  (define seen-running #f)
+  (define (running? state)
+    (and (hash? state) (string-ci=? (format "~a" (hash-ref state 'state "")) "RUNNING")))
   (let loop ()
     (define state (ccs-target-state session-id))
-    (if (or (not (string? state)) (not (string-ci=? state "RUNNING"))
-            (> (current-inexact-milliseconds) deadline))
-        state
-        (begin (sleep 0.1) (loop)))))
+    (cond
+      [(running? state) (set! seen-running #t) (sleep 0.1) (loop)]
+      [(or seen-running (> (current-inexact-milliseconds) grace) (> (current-inexact-milliseconds) deadline)) state]
+      [else (sleep 0.1) (loop)])))
 
 ;; Breakpoints. A source breakpoint takes the full path of the file and
 ;; the line; the server answers the breakpoint with its id. Every call
-;; names its session when one is given, the active one otherwise.
+;; names its session when one is given, the active one otherwise. The
+;; source path goes in the IDE's /c:/... spelling, the one the stack
+;; frames carry, so the IDE resolves the file.
 (define (ccs-breakpoint-set source line [session-id #f])
   (unless (file-exists? source) (raise-jig-error 'err-path-missing source))
   (define arguments (target-arguments session-id #f))
-  (hash-set! arguments "sourcePath" (path->string (path->complete-path source)))
+  (hash-set! arguments "sourcePath" (uri-style-path source))
   (hash-set! arguments "line" line)
   (require-session-result (ccs-debug-call "setSourceBreakpoint" arguments)))
 (define (ccs-breakpoint-remove breakpoint-id [session-id #f])
   (define arguments (target-arguments session-id #f))
   (hash-set! arguments "breakpointId" breakpoint-id)
   (require-session-result (ccs-debug-call "removeBreakpoint" arguments)))
+;; The IDE lists breakpoints under "_id"; callers get "id" like the
+;; answer of setting one, with the file and the 1-based line.
 (define (ccs-breakpoints [session-id #f])
-  (require-session-result (ccs-debug-call "getBreakpoints" (target-arguments session-id #f))))
+  (define listed (require-session-result (ccs-debug-call "getBreakpoints" (target-arguments session-id #f))))
+  (for/list ([bp (in-list (if (list? listed) listed '()))] #:when (hash? bp))
+    (define location (hash-ref bp 'location (hasheq)))
+    (define range (hash-ref location 'range '()))
+    (hash 'id (hash-ref bp '_id (hash-ref bp 'id #f))
+          'enabled? (hash-ref bp 'enabled #f)
+          'file (hash-ref (hash-ref location 'uri (hasheq)) 'path #f)
+          'line (if (pair? range) (add1 (hash-ref (car range) 'line 0)) #f))))
 (define (ccs-breakpoints-clear [session-id #f])
   (require-session-result (ccs-debug-call "clearBreakpoints" (target-arguments session-id #f))))
 

@@ -17,7 +17,15 @@ semver.
   `ccs_output` (C I/O console). `sessionId` is optional and falls back to
   the active session. The workbench gets a run-control row (resume, pause,
   the three steps, restart, evaluate) for the session chosen in the
-  memory form.
+  memory form. Verified against a live XDS110 session on AM261x
+  (launch, connect, load, evaluate, stack, step, restart, debug output):
+  IDE-style paths keep the slash after the drive letter (every launch
+  failed on "Unable to read file" before), breakpoint calls take
+  `sessionId`, `ccs_load` reports the call's outcome,
+  `ccs_resume`/`ccs_step` wait until the target has actually run and
+  halted again, and `ccs_output` carries the target's debug output
+  beside the C IO text. A breakpoint set through the service is listed
+  but not honoured on `continue` (vendor side, documented).
 - **IAR adapter** (`shared/engine/iar.rkt`): `iar_status`, `iar_build`
   (`iarbuild -make|-build -log all`, error/warning counts and the
   diagnostic lines, full log saved), `iar_flash` (the project's batch

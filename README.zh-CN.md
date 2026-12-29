@@ -17,6 +17,8 @@
 
 三个适配器：Code Composer Studio（工具发现、无界面编译、经 UniFlash `dslite` 烧录、经 IDE 的 MCP 服务做调试会话与读内存）、IAR Embedded Workbench（`iarbuild` 编译，`cspybat` 按工程自己的调试设置下载和读内存）、Keil MDK（`UV4.exe` 编译、重编、下载、目标列表）。桌面工作台三者通用。声明支持 macOS、Windows、Linux 三个桌面平台；Agent 入口在有 Racket 和厂商工具的任何系统上都能运行（µVision 只有 Windows 版）。
 
+CCS 调试服务目前做不到的（CCS 21.0，在 AM261x + XDS110 的真实会话上验证）：通过它设置的断点会出现在 IDE 的列表里，但 `continue` 之后目标并没有停在断点上，暂时用单步和 `restart` 来定位；C IO 控制台流要等程序往里写过才存在，`ccs_output` 同时返回目标自身的调试输出。IDE 启动 AI 服务之前必须先信任工作区文件夹——每个文件夹在 IDE 里做一次。
+
 ## 安装
 
 尚未发布安装包。从源码构建运行（需要 Racket，然后装 glaze）：

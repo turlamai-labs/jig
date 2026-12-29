@@ -37,6 +37,14 @@ drives all three. macOS, Windows and Linux desktops are declared; the
 agent entry points run wherever Racket and the vendor tools run (µVision
 exists on Windows only).
 
+What the CCS debug service does not do yet (CCS 21.0, seen against a
+live XDS110 session on AM261x): a breakpoint set through it is listed
+by the IDE but the target ran past it on `continue`, so use steps and
+`restart` to move for now; the C IO console stream only exists after
+the program has written through it, and `ccs_output` reports the
+target's own debug output beside it. The IDE must trust the workspace
+folder before it starts its AI services — once per folder, in the IDE.
+
 ## Install
 
 No release assets are published yet. Build and run from source (Racket,
