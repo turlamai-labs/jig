@@ -221,6 +221,23 @@
             </div>
             <p class="note" id="memNote" data-for="ccs"></p>
           </form>
+
+          <form id="runControlForm" class="stack" data-for="ccs">
+            <div class="field">
+              <label for="evalExpr" id="lblEval"></label>
+              <input id="evalExpr" placeholder="g_state" spellcheck="false" autocomplete="off">
+            </div>
+            <div class="actions">
+              <button type="button" id="resumeBtn"></button>
+              <button type="button" id="pauseBtn"></button>
+              <button type="button" id="stepOverBtn"></button>
+              <button type="button" id="stepInBtn"></button>
+              <button type="button" id="stepOutBtn"></button>
+              <button type="button" id="restartBtn"></button>
+              <button type="submit" class="primary" id="evalBtn"></button>
+            </div>
+            <p class="note" id="runControlNote"></p>
+          </form>
         </div>
       </div>
     </section>

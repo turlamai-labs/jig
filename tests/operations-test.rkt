@@ -32,9 +32,11 @@
 ;; ---- table ------------------------------------------------------------------
 
 (check-equal? (operation-table-names jig-operations)
-              '("ccs_build" "ccs_connect" "ccs_cores" "ccs_debug_launch" "ccs_disconnect"
-                "ccs_flash" "ccs_log_tail" "ccs_read_memory" "ccs_sessions" "ccs_state"
-                "ccs_status" "ccs_terminate"
+              '("ccs_breakpoint_remove" "ccs_breakpoint_set" "ccs_breakpoints" "ccs_breakpoints_clear"
+                "ccs_build" "ccs_connect" "ccs_cores" "ccs_debug_launch" "ccs_disconnect"
+                "ccs_evaluate" "ccs_flash" "ccs_load" "ccs_log_tail" "ccs_output" "ccs_pause"
+                "ccs_read_memory" "ccs_reset" "ccs_restart" "ccs_resume" "ccs_sessions" "ccs_stack"
+                "ccs_state" "ccs_status" "ccs_step" "ccs_terminate" "ccs_variables"
                 "csolution_build" "csolution_status" "csolution_targets"
                 "history_list"
                 "iar_build" "iar_debug" "iar_flash" "iar_read_memory" "iar_run" "iar_status"
@@ -145,7 +147,7 @@
 (define listing (cli "--help"))
 (check-equal? (car listing) 0)
 (check-equal? (hash-ref (cdr listing) 'program) "jig")
-(check-equal? (length (hash-ref (cdr listing) 'operations)) 34)
+(check-equal? (length (hash-ref (cdr listing) 'operations)) 48)
 
 ;; ---- MCP: the real server over pipes ---------------------------------------
 
@@ -186,7 +188,7 @@
 (send! (hasheq 'jsonrpc "2.0" 'method "notifications/initialized" 'params (hasheq)))
 
 (define listed (request "tools/list" (hasheq)))
-(check-equal? (length (hash-ref (hash-ref listed 'result) 'tools)) 34)
+(check-equal? (length (hash-ref (hash-ref listed 'result) 'tools)) 48)
 
 ;; The same answer the CLI gives: tools discovered on this computer.
 (define via-mcp (string->jsexpr (result-text (request "tools/call"

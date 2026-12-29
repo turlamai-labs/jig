@@ -153,6 +153,10 @@
     "CCS: dslite exited with 1"))
 (check-equal? (ccs-diagnose log-lines)
               '("Error: probe not found" "CCS: dslite exited with 1"))
+;; Nothing new in the log is no diagnosis, not a crash.
+(check-equal? (ccs-diagnose '()) '())
+(check-equal? (ccs-cpu-name "AM261x/Cortex_R5_0") "Cortex_R5_0")
+(check-equal? (ccs-cpu-name "C28xx_CPU1") "C28xx_CPU1")
 
 ;; ---- missing pieces are reported before anything runs ----------------------------
 ;; An empty CCS_ROOT stands for a machine without CCS: the build must

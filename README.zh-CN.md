@@ -49,6 +49,11 @@ racket app/cli.rkt ccs_flash ccxml=/path/target.ccxml image=/path/app.out
 racket app/cli.rkt ccs_debug_launch workspace=/path/workspace ccxml=/path/target.ccxml
 racket app/cli.rkt ccs_sessions
 racket app/cli.rkt ccs_read_memory sessionId=1 coreId=0 address=0x60080000 bytes=64
+racket app/cli.rkt ccs_resume sessionId=1
+racket app/cli.rkt ccs_step sessionId=1 kind=over
+racket app/cli.rkt ccs_evaluate sessionId=1 expression=g_state
+racket app/cli.rkt ccs_stack sessionId=1
+racket app/cli.rkt ccs_breakpoint_set sessionId=1 source=/path/app.c line=42
 racket app/cli.rkt ccs_log_tail lines=80
 racket app/cli.rkt iar_build project=/path/to/demo.ewp configuration=Debug
 racket app/cli.rkt iar_flash project=/path/to/demo.ewp configuration=Debug

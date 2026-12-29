@@ -165,6 +165,15 @@ function applyStaticText() {
   $('lblAddress').textContent = t('label-address');
   $('lblBytes').textContent = t('label-bytes');
   $('memNote').textContent = t('note-ccs-memory');
+  $('lblEval').textContent = t('label-evaluate');
+  $('evalBtn').textContent = t('action-evaluate');
+  $('resumeBtn').textContent = t('action-resume');
+  $('pauseBtn').textContent = t('action-pause');
+  $('stepOverBtn').textContent = t('action-step-over');
+  $('stepInBtn').textContent = t('action-step-in');
+  $('stepOutBtn').textContent = t('action-step-out');
+  $('restartBtn').textContent = t('action-restart');
+  $('runControlNote').textContent = t('note-ccs-run');
   $('runBtn').textContent = t('action-run');
   $('lblBreak').textContent = t('label-breakpoint');
   $('lblTimeout').textContent = t('label-timeout');
@@ -339,7 +348,8 @@ function selectTool(name) {
   $('lblOcdDir').textContent = t('label-ocd-dir');
   $('runForm').style.display = name === 'iar' ? '' : 'none';
   $('stepsForm').style.display = name === 'iar' ? '' : 'none';
-  ['buildBtn', 'rebuildBtn', 'targetsBtn', 'flashBtn', 'debugBtn', 'sessionsBtn', 'logBtn', 'connectBtn', 'memBtn', 'runBtn', 'stepsBtn']
+  ['buildBtn', 'rebuildBtn', 'targetsBtn', 'flashBtn', 'debugBtn', 'sessionsBtn', 'logBtn', 'connectBtn', 'memBtn', 'runBtn', 'stepsBtn',
+   'resumeBtn', 'pauseBtn', 'stepOverBtn', 'stepInBtn', 'stepOutBtn', 'restartBtn', 'evalBtn']
     .forEach(function (id) { $(id).disabled = !hasAdapter; });
   $('toolTitle').textContent = tl ? (tl.vendor + ' ' + tl.name + (tl.version ? ' ' + tl.version : '')) : name;
   renderTools();
@@ -416,6 +426,20 @@ function runDebugSteps() {
   if (!steps) { setStatus(t('note-iar-steps'), true); return Promise.reject(); }
   return runOp('iar_debug', { project: currentProject(), configuration: $('buildConfig').value.trim() || 'Debug',
                              steps: steps });
+}
+
+// Run control of the CCS session chosen in the memory form (or the
+// active one when none is chosen).
+function runControl(name, extra) {
+  var params = { sessionId: $('memSession').value || undefined };
+  Object.keys(extra || {}).forEach(function (k) { params[k] = extra[k]; });
+  return runOp(name, params);
+}
+
+function evaluateExpr() {
+  var expression = $('evalExpr').value.trim();
+  if (!expression) { setStatus(t('note-ccs-run'), true); return Promise.reject(); }
+  return runControl('ccs_evaluate', { expression: expression });
 }
 
 function readMemory() {
@@ -643,6 +667,18 @@ function renderValue(name, r, params) {
     showOutput((r.targets || []).join('\n'));
     return;
   }
+  if (name === 'ccs_resume' || name === 'ccs_pause' || name === 'ccs_step' || name === 'ccs_restart' || name === 'ccs_reset' || name === 'ccs_load') {
+    badge(ok, fmt('phrase-done', name, ''));
+    showOutput(JSON.stringify(r, null, 2));
+    addTarget('ccs', { k: t('target-state'), v: r.state || r });
+    return;
+  }
+  if (name === 'ccs_evaluate') {
+    badge(ok, fmt('phrase-done', name, ''));
+    showOutput(JSON.stringify(r, null, 2));
+    addTarget('ccs', { k: params.expression, v: (r && r.result !== undefined) ? r.result : JSON.stringify(r) });
+    return;
+  }
   badge(ok, fmt('phrase-done', name, ''));
   showOutput(JSON.stringify(r, null, 2));
 }
@@ -731,6 +767,13 @@ function boot() {
   $('memoryForm').addEventListener('submit', function (ev) { ev.preventDefault(); readMemory(); });
   $('runForm').addEventListener('submit', function (ev) { ev.preventDefault(); runToBreakpoint(); });
   $('stepsForm').addEventListener('submit', function (ev) { ev.preventDefault(); runDebugSteps(); });
+  $('runControlForm').addEventListener('submit', function (ev) { ev.preventDefault(); evaluateExpr(); });
+  $('resumeBtn').addEventListener('click', function () { runControl('ccs_resume'); });
+  $('pauseBtn').addEventListener('click', function () { runControl('ccs_pause'); });
+  $('stepOverBtn').addEventListener('click', function () { runControl('ccs_step', { kind: 'over' }); });
+  $('stepInBtn').addEventListener('click', function () { runControl('ccs_step', { kind: 'into' }); });
+  $('stepOutBtn').addEventListener('click', function () { runControl('ccs_step', { kind: 'out' }); });
+  $('restartBtn').addEventListener('click', function () { runControl('ccs_restart'); });
   $('targetBtn').addEventListener('click', targetRefresh);
   $('connectBtn').addEventListener('click', function () {
     var session = $('memSession').value;

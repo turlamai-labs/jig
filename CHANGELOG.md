@@ -8,6 +8,16 @@ semver.
 
 ### Added
 
+- **CCS run control** (`shared/engine/ccs.rkt`, `shared/engine/ops.rkt`):
+  the remaining debug-service verbs behind one table — `ccs_resume`
+  (returns when the target halts again), `ccs_pause`, `ccs_step`
+  (`kind` over|into|out), `ccs_restart`, `ccs_reset`, `ccs_load`,
+  `ccs_evaluate`, `ccs_stack`, `ccs_variables`, `ccs_breakpoint_set`,
+  `ccs_breakpoint_remove`, `ccs_breakpoints`, `ccs_breakpoints_clear` and
+  `ccs_output` (C I/O console). `sessionId` is optional and falls back to
+  the active session. The workbench gets a run-control row (resume, pause,
+  the three steps, restart, evaluate) for the session chosen in the
+  memory form.
 - **IAR adapter** (`shared/engine/iar.rkt`): `iar_status`, `iar_build`
   (`iarbuild -make|-build -log all`, error/warning counts and the
   diagnostic lines, full log saved), `iar_flash` (the project's batch

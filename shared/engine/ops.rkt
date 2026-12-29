@@ -148,6 +148,76 @@
 (define (handler/ccs-terminate input)
   (run (lambda () (ccs-terminate (hash-ref input "sessionId")))))
 
+;; The session id is optional for these: the IDE runs one session at a
+;; time and the server uses the active one.
+(define (maybe input key)
+  (let ([value (opt input key #f)]) (and (not (equal? value "")) value)))
+
+(define (halted-after action input)
+  (define session (maybe input "sessionId"))
+  (action session)
+  (hash 'state (ccs-wait-halted session (opt input "timeoutSeconds" 10))))
+
+(define (handler/ccs-resume input)
+  (run (lambda () (halted-after ccs-resume input))))
+
+(define (handler/ccs-pause input)
+  (run (lambda () (hash 'state (halted-after ccs-pause input)))))
+
+(define (handler/ccs-step input)
+  (run (lambda ()
+         (define kind (string->symbol (opt input "kind" "over")))
+         (hash 'kind kind
+               'state (halted-after (lambda (session) (ccs-step session kind)) input)))))
+
+(define (handler/ccs-restart input)
+  (run (lambda () (ccs-restart (maybe input "sessionId")) 'done)))
+
+(define (handler/ccs-reset input)
+  (run (lambda () (ccs-reset (maybe input "sessionId")) 'done)))
+
+(define (handler/ccs-load input)
+  (run (lambda ()
+         (hash 'loaded (ccs-load-program (hash-ref input "program")
+                                         (maybe input "sessionId") (maybe input "coreId"))
+               'state (ccs-wait-halted (maybe input "sessionId") (opt input "timeoutSeconds" 10))))))
+
+(define (handler/ccs-evaluate input)
+  (run (lambda ()
+         (ccs-evaluate (hash-ref input "expression")
+                       (maybe input "sessionId") (maybe input "coreId") (maybe input "frameId")))))
+
+(define (handler/ccs-stack input)
+  (run (lambda () (ccs-stack (maybe input "sessionId")))))
+
+(define (handler/ccs-variables input)
+  (run (lambda ()
+         (ccs-variables (hash-ref input "coreId") (maybe input "sessionId") (maybe input "reference")))))
+
+(define (handler/ccs-breakpoint-set input)
+  (run (lambda () (ccs-breakpoint-set (hash-ref input "source") (hash-ref input "line")))))
+
+(define (handler/ccs-breakpoint-remove input)
+  (run (lambda () (ccs-breakpoint-remove (hash-ref input "breakpointId")))))
+
+(define (handler/ccs-breakpoints input)
+  (run (lambda () (ccs-breakpoints))))
+
+(define (handler/ccs-breakpoints-clear input)
+  (run (lambda () (ccs-breakpoints-clear))))
+
+;; The console text of every core of the session, each under its CPU name.
+(define (handler/ccs-output input)
+  (run (lambda ()
+         (define session (maybe input "sessionId"))
+         (define cores
+           (with-handlers ([exn:fail:jig? (lambda (_) '())]) (ccs-cores session)))
+         (define names
+           (for/list ([core (in-list cores)] #:when (hash? core))
+             (ccs-cpu-name (or (hash-ref core 'name #f) (hash-ref core 'cpuName #f) ""))))
+         (for/list ([name (in-list (filter (lambda (name) (not (string=? name ""))) names))])
+           (hash 'cpu name 'text (ccs-output name (opt input "maxChars" 4000)))))))
+
 ;; ---- IAR ------------------------------------------------------------------------
 
 (define (mode-symbol text default)
@@ -309,7 +379,7 @@
 ;; and list calls are asked dozens of times a session and say nothing
 ;; about a run.
 (define recorded-ops
-  '(ccs_build ccs_flash ccs_debug_launch ccs_read_memory ccs_terminate
+  '(ccs_build ccs_flash ccs_debug_launch ccs_read_memory ccs_terminate ccs_resume ccs_step ccs_restart ccs_reset ccs_load ccs_breakpoint_set
     iar_build iar_flash iar_run iar_read_memory iar_debug keil_build keil_flash
     jlink_flash jlink_read_memory openocd_flash csolution_build pyocd_flash))
 
@@ -373,6 +443,56 @@
     (op 'ccs_terminate (list (schema-parameter 'sessionId String))
         "End a debug session and release the debug probe."
         'write handler/ccs-terminate)
+    (op 'ccs_resume (list (option 'sessionId String) (option 'timeoutSeconds Int64))
+        "Continue the target of a debug session and wait until it halts again (a breakpoint, a pause) or the time limit (timeoutSeconds, 10 by default); answers the state it ended in. The IDE runs one session at a time, so sessionId may be left out."
+        'write handler/ccs-resume)
+    (op 'ccs_pause (list (option 'sessionId String))
+        "Pause the running target and answer its state."
+        'write handler/ccs-pause)
+    (op 'ccs_step (list (option 'sessionId String) (option 'kind String))
+        "Step the halted target: kind is \"over\" (default), \"into\" or \"out\"; waits until it halts again and answers the state."
+        'write handler/ccs-step)
+    (op 'ccs_restart (list (option 'sessionId String))
+        "Restart the loaded program from its entry point (runs to main). Does not reload a rebuilt image - use ccs_load for that."
+        'write handler/ccs-restart)
+    (op 'ccs_reset (list (option 'sessionId String))
+        "Reset the core of a debug session."
+        'write handler/ccs-reset)
+    (op 'ccs_load (list (schema-parameter 'program String)
+                        (option 'sessionId String)
+                        (option 'coreId Int64)
+                        (option 'timeoutSeconds Int64))
+        "Load a built program (.out) into the connected core - the step after a rebuild - and wait until it halts at main; answers the state."
+        'write handler/ccs-load)
+    (op 'ccs_evaluate (list (schema-parameter 'expression String)
+                            (option 'sessionId String)
+                            (option 'coreId Int64)
+                            (option 'frameId String))
+        "Evaluate an expression or a register in the current stack frame of a core, or set one with name=value."
+        'read handler/ccs-evaluate)
+    (op 'ccs_stack (list (option 'sessionId String))
+        "The stack frames of the halted target, innermost first."
+        'read handler/ccs-stack)
+    (op 'ccs_variables (list (schema-parameter 'coreId Int64)
+                             (option 'sessionId String)
+                             (option 'reference Int64))
+        "The local variables of the top stack frame of a core; reference (from an earlier answer) reads a nested or indexed variable."
+        'read handler/ccs-variables)
+    (op 'ccs_breakpoint_set (list (schema-parameter 'source String) (schema-parameter 'line Int64))
+        "Set a breakpoint at a line of a source file (the full path); answers the breakpoint with its id."
+        'write handler/ccs-breakpoint-set)
+    (op 'ccs_breakpoint_remove (list (schema-parameter 'breakpointId String))
+        "Remove one breakpoint by its id."
+        'write handler/ccs-breakpoint-remove)
+    (op 'ccs_breakpoints '()
+        "The breakpoints set in the IDE, with their ids, files and lines."
+        'read handler/ccs-breakpoints)
+    (op 'ccs_breakpoints_clear '()
+        "Remove every breakpoint."
+        'write handler/ccs-breakpoints-clear)
+    (op 'ccs_output (list (option 'sessionId String) (option 'maxChars Int64))
+        "What the program wrote through the C IO console (printf and friends) of each core since the last read."
+        'read handler/ccs-output)
     (op 'iar_status '()
         "State of IAR Embedded Workbench on this computer: install root, whether the headless build utility (iarbuild) and the batch debugger (cspybat) exist."
         'read handler/iar-status)
