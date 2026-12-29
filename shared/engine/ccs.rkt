@@ -35,6 +35,7 @@
          ccs-log-mark
          ccs-log-since
          ccs-diagnose
+         uri-style-path
          ccs-call
          ccs-debug-call
          ccs-build
@@ -432,12 +433,13 @@
                         (hash 'reply (hash-ref reply 'text)
                               'log (ccs-diagnose (ccs-log-since mark))))])))
 
-;; The IDE spells Windows paths as /c:/dir/file in its configuration files.
+;; The IDE spells Windows paths as /c:/dir/file in its configuration files
+;; and reads them back itself; a plain C:\dir\file loses its escapes.
 (define (uri-style-path p)
-  (define s (path->string (path->complete-path p)))
-  (define m (regexp-match #px"^([A-Za-z]):\\\\?(.*)" s))
+  (define s (string-replace (path->string (path->complete-path p)) "\\" "/"))
+  (define m (regexp-match #px"^([A-Za-z]):(.*)" s))
   (if m
-      (string-append "/" (string-downcase (cadr m)) ":" (string-replace (caddr m) "\\" "/"))
+      (string-append "/" (string-downcase (cadr m)) ":" (caddr m))
       s))
 
 (define (write-attach-configuration! workspace target)
