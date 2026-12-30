@@ -6,6 +6,19 @@ semver.
 
 ## [Unreleased]
 
+### Changed
+
+- **Product definition reset (2026-12-31).** Jig is no longer described
+  as an operation layer over vendor debug services; it is the environment
+  layer of an embedded ADE, built on three first-class objects — board,
+  session, evidence — with a three-state `verdict` and a stable `reason`
+  contract on every action. `docs/PRODUCT.md` rewritten, `docs/ADE.md`
+  added (the failure modes that retired the old framing, measured on this
+  bench), `design/DESIGN.md` now carries the surface taste and the
+  three-column layout, `AGENTS.md` invariants follow. Code migration is
+  tracked in the issues that this change opened; the operation table still
+  exposes the old vendor verbs until the bench slice lands.
+
 ### Added
 
 - **CCS run control** (`shared/engine/ccs.rkt`, `shared/engine/ops.rkt`):
