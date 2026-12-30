@@ -31,7 +31,7 @@ jobs:
           variant: CS
 
       - name: Install glaze
-        run: raco pkg install --auto --no-docs --skip-installed git+https://github.com/turlamai/glaze.git#efa18d4e1a5620060a500abaa89dfb12d86c44f2
+        run: raco pkg install --auto --no-docs --skip-installed git+https://github.com/turlamai-labs/glaze.git#efa18d4e1a5620060a500abaa89dfb12d86c44f2
 
       # the updater verifies manifests through the crypto package (libcrypto
       # FFI bundled with the Racket distribution)
@@ -41,8 +41,8 @@ jobs:
       # The agent entry points are generated from a Keel operation table (#6).
       - name: Install keel and mcp-stdio
         run: |
-          raco pkg install --auto --no-docs --skip-installed git+https://github.com/turlamai/keel.git
-          raco pkg install --auto --no-docs --skip-installed git+https://github.com/turlamai/mcp-stdio.git
+          raco pkg install --auto --no-docs --skip-installed git+https://github.com/turlamai-labs/keel.git
+          raco pkg install --auto --no-docs --skip-installed git+https://github.com/turlamai-labs/mcp-stdio.git
 
       - name: Version consistency
         run: bash scripts/check-release-version.sh
@@ -53,6 +53,10 @@ jobs:
       - name: Schema check (zero breaking)
         run: raco glaze schema check --json
 
+      - name: Release version alignment
+        run: raco glaze check-release-version --carrier VERSION
+      - name: Updater trust-root test
+        run: raco test tests/update-test.rkt
       - name: Entry, acceptance and release scripts compile
         run: raco make main.rkt verify.rkt app/cli.rkt app/mcp.rkt scripts/check-release-signing-key.rkt scripts/make-update-manifest.rkt scripts/export-update-public-key.rkt
 
