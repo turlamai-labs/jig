@@ -27,8 +27,8 @@ CCS 调试服务目前做不到的（CCS 21.0，在 AM261x + XDS110 的真实会
 git clone https://github.com/turlamai-labs/jig.git
 cd jig
 raco pkg install --auto --no-docs --skip-installed \
-  git+https://github.com/turlamai/glaze.git#efa18d4e1a5620060a500abaa89dfb12d86c44f2
-raco pkg install --auto --no-docs --skip-installed git+https://github.com/turlamai/keel.git git+https://github.com/turlamai/mcp-stdio.git crypto
+  git+https://github.com/turlamai-labs/glaze.git#efa18d4e1a5620060a500abaa89dfb12d86c44f2
+raco pkg install --auto --no-docs --skip-installed git+https://github.com/turlamai-labs/keel.git git+https://github.com/turlamai-labs/mcp-stdio.git crypto
 raco make main.rkt
 racket main.rkt
 ```
