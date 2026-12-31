@@ -1,0 +1,323 @@
+﻿#lang racket/base
+;; Sessions: one run of one board, open to close, archived to disk.
+;;
+;; An archive is one readable s-expression file: identity, bindings, and
+;; the ordered actions, each with its verdict, reason, evidence ids and
+;; duration. It is written after every action, so a crash leaves the run
+;; behind instead of a gap. This is the object the product sells: a run
+;; that can be reopened, compared and handed to an agent instead of the
+;; board (docs/ADE.md).
+
+(require racket/date
+         racket/file
+         racket/format
+         racket/list
+         racket/path
+         racket/string
+         file/sha1
+         "board.rkt"
+         "ccs.rkt"
+         "errors.rkt"
+         "verdict.rkt")
+
+(provide sessions-dir
+         session-path
+         session-open!
+         session-read
+         session-list
+         session-append-action!
+         session-note!
+         session-close!
+         session-diff
+         session-summary
+         session-bindings
+         session-required
+         action-of
+         evidence-store!)
+
+(define (sessions-dir)
+  (build-path (current-data-dir) "sessions"))
+
+(define (session-path id)
+  (build-path (sessions-dir) (string-append id ".sexp")))
+
+(define (evidence-dir)
+  (build-path (current-data-dir) "evidence"))
+
+(define (pad n width)
+  (~a n #:min-width width #:pad-string "0" #:align 'right))
+
+;; Timestamps are ISO-like and sort correctly as strings; a long localized
+;; date does not sort, and the archive is sorted and diffed.
+(define (stamp [seconds (current-seconds)])
+  (let ([d (seconds->date seconds #f)])
+    (format "~a-~a-~a ~a:~a:~a"
+            (pad (date-year d) 4) (pad (date-month d) 2) (pad (date-day d) 2)
+            (pad (date-hour d) 2) (pad (date-minute d) 2) (pad (date-second d) 2))))
+
+(define (rand-hex n)
+  (apply string-append (for/list ([_ (in-range n)]) (format "~x" (random 16)))))
+
+(define (session-id)
+  (format "s-~a-~a"
+          ;; ':' is legal in an s-expression but not in a Windows filename.
+          (regexp-replace* #rx":" (string-join (string-split (stamp) " ") "T") "")
+          (rand-hex 4)))
+
+;; ---- storage ---------------------------------------------------------------
+
+(define (pairs->hash form)
+  ;; A field with nothing in it prints as `(bindings)`, so a missing second
+  ;; element means an empty list, not a malformed form.
+  (for/hash ([pair (in-list (cdr form))])
+    (values (string->symbol (format "~a" (car pair)))
+            (if (null? (cdr pair)) '() (cadr pair)))))
+
+(define (action->form a)
+  (list 'action
+        (list 'n (hash-ref a 'n 0))
+        (list 'at (hash-ref a 'at ""))
+        (list 'op (hash-ref a 'op ""))
+        (list 'verdict (hash-ref a 'verdict "unknown"))
+        (list 'reason (hash-ref a 'reason ""))
+        (list 'message (hash-ref a 'message ""))
+        (list 'next (hash-ref a 'next ""))
+        (list 'seconds (hash-ref a 'seconds 0))
+        (list 'evidence (hash-ref a 'evidence '()))
+        (cons 'input (for/list ([(k v) (in-hash (hash-ref a 'input (hash)))])
+                       (list (format "~a" k) (format "~a" v))))))
+
+(define (form->action form)
+  (define f (pairs->hash form))
+  (hash 'n (hash-ref f 'n 0)
+        'at (hash-ref f 'at "")
+        'op (hash-ref f 'op "")
+        'verdict (hash-ref f 'verdict "unknown")
+        'reason (hash-ref f 'reason "")
+        'message (hash-ref f 'message "")
+        'next (hash-ref f 'next "")
+        'seconds (hash-ref f 'seconds 0)
+        'evidence (hash-ref f 'evidence '())
+        'input (for/hash ([pair (in-list (form-children form 'input))])
+                 (values (car pair) (cadr pair)))))
+
+(define (session->form s)
+  (list 'session
+        (list 'id (hash-ref s 'id ""))
+        (list 'board (hash-ref s 'board ""))
+        (list 'toolchain (hash-ref s 'toolchain "ccs"))
+        (list 'holder (hash-ref s 'holder "agent"))
+        (list 'opened (hash-ref s 'opened ""))
+        (list 'closed (hash-ref s 'closed ""))
+        (list 'status (hash-ref s 'status "open"))
+        (list 'plan (hash-ref s 'plan ""))
+        ;; `bindings` holds pairs and a lone pair reads back like the field
+        ;; itself, so its value is always one list of pairs.
+        (list 'bindings (for/list ([(k v) (in-hash (hash-ref s 'bindings (hash)))])
+                          (list (format "~a" k) (format "~a" v))))
+        (cons 'actions (map action->form (hash-ref s 'actions '())))
+        (cons 'notes (map (lambda (n)
+                            (list 'note
+                                  (list 'at (hash-ref n 'at ""))
+                                  (list 'author (hash-ref n 'author "person"))
+                                  (list 'text (hash-ref n 'text ""))
+                                  (list 'anchors (hash-ref n 'anchors '()))))
+                          (hash-ref s 'notes '())))))
+
+;; `(actions (action ...) (action ...))` keeps one child per line, so the
+;; children are the tail of the field, not its second element.
+(define (form-children form tag)
+  (define p (assq tag (cdr form)))
+  (if p (cdr p) '()))
+
+(define (form->session form)
+  (define f (pairs->hash form))
+  (hash 'id (hash-ref f 'id "")
+        'board (hash-ref f 'board "")
+        'toolchain (hash-ref f 'toolchain "ccs")
+        'holder (hash-ref f 'holder "agent")
+        'opened (hash-ref f 'opened "")
+        'closed (hash-ref f 'closed "")
+        'status (hash-ref f 'status "open")
+        'plan (hash-ref f 'plan "")
+        'bindings (for/hash ([pair (in-list (hash-ref f 'bindings '()))])
+                     (values (car pair) (cadr pair)))
+        'actions (for/list ([a (in-list (form-children form 'actions))]
+                            #:when (and (pair? a) (eq? (car a) 'action)))
+                    (form->action a))
+        'notes (for/list ([n (in-list (form-children form 'notes))]
+                          #:when (and (pair? n) (eq? (car n) 'note)))
+                  (hash 'at (cadr (assq 'at (cdr n)))
+                        'author (cadr (assq 'author (cdr n)))
+                        'text (cadr (assq 'text (cdr n)))
+                        'anchors (cadr (assq 'anchors (cdr n)))))))
+
+(define (session-write! s)
+  (define path (session-path (hash-ref s 'id)))
+  (make-directory* (sessions-dir))
+  (display-to-file (string-join (session->lines s) "\n" #:after-last "\n")
+                   path
+                   #:exists 'replace))
+
+;; One action per line: the archive stays readable and a diff between two
+;; sessions shows exactly which step changed. `bindings` stays on one line so
+;; a lone pair is never confused with the field itself.
+(define (session->lines s)
+  (define body (cdr (session->form s)))
+  (define chunks
+    (for/list ([el (in-list body)])
+      (define tag (and (pair? el) (car el)))
+      (define children (and (memq tag '(actions notes)) (cdr el)))
+      (if (and (pair? children))
+          (append (list (format "  (~a" tag))
+                        (for/list ([item (in-list children)]) (format "    ~a" (form->line item)))
+                        (list "  )"))
+          (list (format "  ~a" (form->line el))))))
+  (append (list "(session") (append* chunks) (list ")")))
+
+(define (form->line form)
+  (let ([out (open-output-string)])
+    (write form out)
+    (get-output-string out)))
+
+;; A missing file means "no such session"; a file that cannot be read is a
+;; fault and must not be reported as an absent session (silence is an error).
+(define (session-read id)
+  (define path (session-path (format "~a" id)))
+  (and (file-exists? path)
+       (with-handlers ([exn:fail:filesystem? (lambda (_) #f)])
+         (form->session (with-input-from-file path read)))))
+
+(define (session-required id)
+  (or (session-read (format "~a" id)) (raise-jig-error 'session-unknown (format "~a" id))))
+
+(define (session-list [limit 20])
+  (define files
+    (with-handlers ([exn:fail? (lambda (_) '())])
+      (for/list ([f (in-list (directory-list (sessions-dir)))]
+                 #:when (equal? (path-get-extension f) #".sexp"))
+        f)))
+  (define found
+    (filter values
+            (for/list ([f (in-list files)])
+              (session-read (path->string (path-replace-extension f #""))))))
+  (take (sort found string>? #:key (lambda (s) (hash-ref s 'opened "")))
+        (min limit (length found))))
+
+;; ---- lifecycle -------------------------------------------------------------
+
+(define (clean-bindings h)
+  (for/hash ([(k v) (in-hash h)] #:when (and (string? v) (non-empty-string? v)))
+    (values (format "~a" k) v)))
+
+(define (session-open! board-id toolchain holder bindings [plan ""])
+  (define id (session-id))
+  (when (non-empty-string? board-id)
+    (board-acquire! board-id holder board-default-lease-minutes id (if (equal? holder "agent") "agent" "person")))
+  (define s (hash 'id id
+                  'board board-id
+                  'toolchain toolchain
+                  'holder holder
+                  'opened (stamp)
+                  'closed ""
+                  'status "open"
+                  'plan plan
+                  'bindings (clean-bindings (or bindings (hash)))
+                  'actions '()
+                  'notes '()))
+  (session-write! s)
+  (hash-set s 'path (path->string (session-path id))))
+
+;; One action appended to the archive. `result-summary` is what the
+;; timeline shows; the full answer is stored as evidence.
+(define (action-of op input verdict seconds evidence-id payload)
+  (define id (or evidence-id (evidence-store! "result" payload)))
+  (hash 'n 0
+        'at (stamp)
+        'op op
+        'verdict (verdict-label verdict)
+        'reason (verdict-reason verdict)
+        'message (verdict-message verdict)
+        'next (verdict-next verdict)
+        'seconds seconds
+        'evidence (list id)
+        'input input))
+
+(define (hex-string b)
+  (apply string-append (for/list ([x (in-bytes b)]) (format "~2,'0x" x))))
+
+;; `file/sha1` hands back a hex string on some versions and bytes on others.
+(define (digest b)
+  (define d (sha1 b))
+  (if (string? d) d (hex-string d)))
+
+(define (evidence-store! kind payload)
+  (define text (format "~a" payload))
+  (define id (substring (digest (string->bytes/utf-8 text)) 0 12))
+  (define path (build-path (evidence-dir) (format "~a.json" id)))
+  (make-directory* (evidence-dir))
+  (unless (file-exists? path)
+    (display-to-file text path #:exists 'replace))
+  id)
+
+(define (session-append-action! id action)
+  (define s (session-required id))
+  (define actions (hash-ref s 'actions '()))
+  (define numbered (hash-set action 'n (add1 (length actions))))
+  (define updated (hash-set s 'actions (append actions (list numbered))))
+  (session-write! updated)
+  (when (non-empty-string? (hash-ref s 'board ""))
+    (board-touch! (hash-ref s 'board) (hash-ref s 'id))
+    (board-record! (hash-ref s 'board) (hash-ref s 'id)
+                   (hash-ref numbered 'verdict) (hash-ref numbered 'at)
+                   (hash-ref numbered 'message)))
+  numbered)
+
+(define (session-note! id text author [anchors '()])
+  (define s (session-required id))
+  (define note (hash 'at (stamp) 'author author 'text text 'anchors anchors))
+  (session-write! (hash-set s 'notes (append (hash-ref s 'notes '()) (list note))))
+  note)
+
+(define (session-summary s)
+  (define actions (hash-ref s 'actions '()))
+  (hash 'id (hash-ref s 'id)
+        'actions (length actions)
+        'ok (count (lambda (a) (equal? (hash-ref a 'verdict) "ok")) actions)
+        'fail (count (lambda (a) (equal? (hash-ref a 'verdict) "fail")) actions)
+        'unknown (count (lambda (a) (equal? (hash-ref a 'verdict) "unknown")) actions)
+        'seconds (foldl + 0 (map (lambda (a) (hash-ref a 'seconds 0)) actions))))
+
+(define (session-close! id note)
+  (define s (session-required id))
+  (define summary (session-summary s))
+  (define closed (hash-set* s 'status "closed"
+                            'closed (stamp)
+                            'closedNote note))
+  (session-write! closed)
+  (when (non-empty-string? (hash-ref s 'board ""))
+    (board-release! (hash-ref s 'board) (hash-ref s 'id)))
+  (hash 'session (hash-ref s 'id) 'summary summary 'path (path->string (session-path id))))
+
+;; ---- diff ------------------------------------------------------------------
+
+;; Two runs of the same board compared action by action. Same index and
+;; operation line up; everything else is a difference worth looking at.
+(define (session-diff a-id b-id)
+  (define a (session-required a-id))
+  (define b (session-required b-id))
+  (define as (hash-ref a 'actions '()))
+  (define bs (hash-ref b 'actions '()))
+  (define n (max (length as) (length bs)))
+  (for/list ([i (in-range n)])
+    (define x (and (< i (length as)) (list-ref as i)))
+    (define y (and (< i (length bs)) (list-ref bs i)))
+    (define (face v)
+      (and v (hash 'op (hash-ref v 'op "") 'verdict (hash-ref v 'verdict "")
+                   'reason (hash-ref v 'reason "") 'message (hash-ref v 'message ""))))
+    (hash 'n (add1 i)
+          'a (face x)
+          'b (face y)
+          'changed? (not (equal? (and x (hash-ref x 'verdict)) (and y (hash-ref y 'verdict)))))))
+
+(define (session-bindings s) (hash-ref s 'bindings (hash)))

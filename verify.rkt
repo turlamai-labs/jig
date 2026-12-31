@@ -1,4 +1,4 @@
-#lang racket/base
+﻿#lang racket/base
 
 ;; Non-interactive native-UI acceptance check for Jig.
 ;;
@@ -40,7 +40,7 @@
       [(>= (current-inexact-milliseconds) (deadline-for ms)) #f]
       [else (sleep 0.2) (loop)])))
 
-;; Gate 0: every key exists in both languages — the UI never shows a raw
+;; Gate 0: every key exists in both languages 鈥?the UI never shows a raw
 ;; key because a translation is missing.
 (define i18n-aligned?
   (equal? (list->set (hash-keys en:strings))
@@ -96,12 +96,18 @@
                         (hash-has-key? st 'service-running?)))
              (trace "[verify] gate3 ccs-status=~a (service=~a)" ccs-ok? (hash-ref st 'service-running?))
 
-             ;; Gate 4: the IDE log tail reads when a log exists.
+             ;; Gate 4: the IDE log tail reads when a log exists. A machine
+             ;; where CCS has never run has no log; the gate then says so
+             ;; instead of failing for the absence of a file.
              (define log-path (hash-ref st 'log #f))
              (set! log-tail-ok?
-                   (and (string? log-path)
-                        (let ([tail (op-result "ccs_log_tail" (hash "lines" 5))])
-                          (and (hash-has-key? tail 'lines) (list? (hash-ref tail 'lines))))))
+                   (cond
+                     [(not (string? log-path))
+                      (trace "[verify] gate4 no IDE log on this machine; skipped")
+                      #t]
+                     [else
+                      (let ([tail (op-result "ccs_log_tail" (hash "lines" 5))])
+                        (and (hash-has-key? tail 'lines) (list? (hash-ref tail 'lines))))]))
              (trace "[verify] gate4 log-tail=~a (log=~a)" log-tail-ok? log-path)
 
              ;; Gate 6: the IAR and Keil states answer the facts the
@@ -135,10 +141,80 @@
                       (equal? (hash-ref (car (hash-ref r 'records)) 'op) "ccs_flash"))))
              (trace "[verify] gate7 history=~a" history-ok?)
 
-             ;; Steady state so the capture shows the loaded page; a tall
-             ;; window brings the history panel at the end into the picture.
-             (webview-set-size! wv 1440 1700)
-             (sleep 1.5)
+             ;; Gate 8: the bench. A board is added, a run is opened on it,
+             ;; two actions land with their verdicts (one ok, one fail that
+             ;; never reaches a target), a conclusion is anchored to them,
+             ;; and the closed archive still reads with no board attached.
+             (define bench-ok?
+               (with-handlers ([exn:fail?
+                                (lambda (e)
+                                  (trace "[verify] gate8 error: ~a" (exn-message e))
+                                  #f)])
+                 (let* ([board (op-result "board_add"
+                                          (hash "label" "verify bench"
+                                                "part" "AM2612"
+                                                "probe" "XDS110"
+                                                "toolchain" "ccs"))]
+                        [bid (hash-ref board 'id)]
+                        [run (op-result "session_open"
+                                        (hash "board" bid
+                                              "toolchain" "ccs"
+                                              "holder" "verify"
+                                              "plan" "verify plan"))]
+                        [sid (hash-ref run 'id)]
+                        [ok-act (op-result "session_act"
+                                           (hash "session" sid "op" "ccs_status" "params" "{}"))]
+                        [fail-act (op-result "session_act"
+                                             (hash "session" sid
+                                                   "op" "ccs_flash"
+                                                   "params" "{\"ccxml\":\"Z:/no/such/t.ccxml\",\"image\":\"Z:/no/such/a.out\"}"))]
+                        [_note (op-result "session_note"
+                                          (hash "session" sid
+                                                "text" "the board answers status, the flash never reached it"
+                                                "author" "verify"
+                                                "anchors" "1,2"))]
+                        [shown (op-result "session_show" (hash "session" sid))]
+                        [closed (op-result "session_close" (hash "session" sid))]
+                        [replay (op-result "session_show" (hash "session" sid))]
+                        [evidence (op-result "evidence_show"
+                                             (hash "id" (car (hash-ref (hash-ref fail-act 'action)
+                                                                       'evidence))))]
+                        [diff (op-result "session_diff" (hash "a" sid "b" sid))]
+                        [boards (op-result "board_list" (hash))]
+                        [rows (hash-ref closed 'summary)]
+                        [freed? (let ([b (findf (lambda (x) (equal? (hash-ref x 'id) bid))
+                                                (hash-ref boards 'boards))])
+                                  (or (not b) (equal? (hash-ref b 'state) "free")))])
+                   (void (op-result "board_remove" (hash "id" bid)))
+                   (trace "[verify] gate8 run=~a ok=~a fail=~a"
+                          sid
+                          (hash-ref ok-act 'verdict)
+                          (hash-ref fail-act 'verdict))
+                   (and (equal? (hash-ref ok-act 'verdict) "ok")
+                        (equal? (hash-ref fail-act 'verdict) "fail")
+                        (let ([r (hash-ref fail-act 'reason)])
+                          (and (string? r) (> (string-length r) 0)))
+                        (= 2 (length (hash-ref shown 'actions)))
+                        (= 1 (length (hash-ref shown 'notes)))
+                        (equal? "verify plan" (hash-ref (hash-ref shown 'session) 'plan))
+                        (equal? "closed" (hash-ref (hash-ref replay 'session) 'status))
+                        (= 2 (hash-ref rows 'actions))
+                        (>= (hash-ref rows 'fail) 1)
+                        (let ([p (hash-ref evidence 'payload)])
+                          (and (string? p) (> (string-length p) 0)))
+                        (list? (hash-ref diff 'rows))
+                        freed?))))
+             (trace "[verify] gate8 bench=~a" bench-ok?)
+
+             ;; Steady state so the capture shows the loaded page; reload with
+             ;; a fresh query so the window picks up the run this gate just
+             ;; wrote (a same-URL navigate is a no-op) and the three columns
+             ;; are filled with one.
+             (webview-navigate wv (string-append url "?bench=" (number->string (current-seconds))))
+             (sleep 3.0)
+             (trace "[verify] capture url=~a" (webview-url wv))
+             (webview-set-size! wv 1440 900)
+             (sleep 1.0)
              (define shot (webview-capture! wv))
              (trace "[verify] capture=~a" shot)
              (when shot (printf "[verify] screenshot = ~a\n" shot))
@@ -154,6 +230,7 @@
                          (cons 'err-arg arg-ok?)
                          (cons 'err-path path-ok?)
                          (cons 'history history-ok?)
+                         (cons 'bench bench-ok?)
                          (cons 'capture (shot-ok? shot))
                          (cons 'i18n-aligned i18n-aligned?)))
              (trace "[verify] closing window")

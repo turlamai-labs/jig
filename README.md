@@ -46,10 +46,11 @@ Three adapters: Code Composer Studio (tools, headless build, flash through
 UniFlash's `dslite`, debug sessions through the IDE's MCP service, memory
 reads), IAR Embedded Workbench (`iarbuild` builds, `cspybat` downloads
 and memory reads with the project's own debug settings) and Keil MDK
-(`UV4.exe` build, rebuild, download, target list). The desktop workbench
-drives all three. macOS, Windows and Linux desktops are declared; the
-agent entry points run wherever Racket and the vendor tools run (µVision
-exists on Windows only).
+(`UV4.exe` build, rebuild, download, target list). The bench drives all
+three through one operation table, and gives every action a verdict and an
+archive. macOS, Windows and Linux desktops are declared; the agent entry
+points run wherever Racket and the vendor tools run (µVision exists on
+Windows only).
 
 What the CCS debug service does not do yet (CCS 21.0, seen against a
 live XDS110 session on AM261x): a breakpoint set through it is listed

@@ -28,12 +28,14 @@ Start with `raco glaze inspect --json`; run `raco glaze schema check --json` bef
 ## 完成门禁
 
 ```sh
-raco test tests/engine.rkt tests/operations-test.rkt main.rkt shared/engine/main.rkt shared/engine/updater-test.rkt
+raco test tests/engine.rkt tests/operations-test.rkt tests/bench-test.rkt main.rkt shared/engine/main.rkt shared/engine/updater-test.rkt
 raco glaze schema check --json
 raco make main.rkt verify.rkt app/cli.rkt app/mcp.rkt
 racket verify.rkt
 bash scripts/check-release-version.sh
 ```
+
+`tests/bench-test.rkt` 盖的是三个一等对象：板子的租约与占用、会话档案的写入与回读、判定的三态与原因键，全部在临时数据目录里跑，不碰本机档案。`verify.rkt` 的 bench 门自己走一遍「加板 → 开会话 → 两个相反判定 → 带锚点的结论 → 关会话 → 脱离板子回读」，跑完把临时板子删掉。
 
 单元测试只对着假进程和假服务跑，CI 机器上没有厂商工具。厂商工具的真实证据来自装了它们的机器：`racket scripts/real-tools.rkt [工程.ewp]`（有 CCS 开着就查调试服务，有 IAR 就真实编译并尝试下载，没装的报 SKIP）。改了适配器就在 Windows 开发机上跑一次，把结果写进 PR。
 

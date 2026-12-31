@@ -41,28 +41,52 @@ Three columns, fixed order, the middle one is the product:
 
 | Column | Width | Holds |
 | --- | --- | --- |
-| Boards | 280 px | board cards: identity, state, holder, last session |
-| Timeline | flexible | actions of the current session, newest at the bottom; the live target strip is docked at its foot |
-| Agent | 380 px | plan, conversation, conclusions with anchors |
+| Boards | 280 px | board cards: identity, state, holder, last run; the add-board form below them |
+| Timeline | flexible | header (run, status badge, run picker, open/close), the action bar, the actions of the current run, and the live target strip docked at its foot |
+| Agent | 380 px | the plan the agent wrote, the conclusions with their anchors, the run's summary |
 
 A timeline row, in this order, never rearranged: time · action · verdict
-chip · duration · one-line result. Expanded, it shows the evidence ids it
+chip · duration · one-line result. Expanded, it shows the reason key, what
+would settle it, the exact `jig … --flag` call, and the evidence ids it
 produced, each of which opens the evidence pane without leaving the
 timeline. Rows are the only place `verdict` colours appear in bulk.
 
 The target strip (the selected core's PC, register deltas since the last
-action, serial tail with arrival times) is one line high and scrolls
-horizontally; it never reflows into a second row.
+action, serial tail with arrival times) wraps rather than scrolls
+sideways; on a replay it says in one sentence that nothing is attached.
 
 ## Tokens
 
 Semantic names and their use live in `design/prototype/shared.css`
-(copied verbatim to `public/shared.css`). Jig-specific additions at the
-end of the file: `.grid2` (two-column action forms), `.stack` (vertical
-form layout), `.json` (raw operation answer), `.panel.sidebar` (board
-column).
+(copied verbatim to `public/shared.css`); nothing in the bench changes
+them. The bench places those tokens in `public/bench.css`: the three-column
+grid, `.board` cards, `.row` with its verdict edge, `.chip` in the three
+verdict colours, `.target-strip`, `.summary` and `.notes`. Shared
+components reused as-is: `.panel`, `.panel-head`, `.field`, `.grid2`,
+`.stack`, `.badge`, `.status`, `.note`, `.json`, `.dialog`.
 
 ## Measured rounds
+
+### The bench, three columns (2026-12-31)
+
+The window that ships the new definition. `verify.rkt` runs the engine the
+page calls, opens a run on a throwaway board, records one ok and one failed
+action, anchors a conclusion to both, closes the run, and reloads the window
+so the capture shows that run.
+
+| Gate | Result |
+| --- | --- |
+| page-loaded, url | pass |
+| tools-discovered (7 vendors; found here: CCS 21.0, IAR 9.70.2, J-Link) | pass |
+| ccs-status, iar-status, keil-status | pass |
+| log-tail (skipped with a sentence when this machine has no IDE log) | pass |
+| err-arg / err-path (bad call, missing file never reaches a tool) | pass |
+| history (the failed flash call is listed with its verdict) | pass |
+| bench (board → run → two verdicts → anchored note → close → read back, board free) | pass |
+| i18n-aligned (en and zh name the same keys) | pass |
+| capture | pass |
+
+Capture: `racket verify.rkt` prints the screenshot path.
 
 ### Workbench, one panel per toolchain (2026-12-24, retired 2026-12-31)
 
@@ -79,13 +103,17 @@ measurements stand as history for the window that shipped them.
 | history (the failed flash call is listed with its verdict) | pass |
 | capture | pass |
 
-Capture: `racket verify.rkt` prints the screenshot path.
+## Settled by the bench round
 
-## Open questions
+- **The raw JSON pane is gone.** It is replaced by the evidence dialog: the
+  bytes behind one action, opened from the row that produced them, with the
+  evidence id as the address. A pane that shows the last answer of anything
+  is a debugger's console, not a bench.
+- **A replayed run says so in the header badge** (`closed — replay`), keeps
+  its rows at full contrast, and disables the action bar. The target strip
+  then says, in a sentence, that nothing is attached to the board: the
+  archive reads, the live state does not pretend.
+- **The agent column holds the plan and the conclusions, not a chat.** The
+  conversation belongs to the agent the user already runs; Jig stores what
+  the agent wrote and every anchor back to an action.
 
-- Whether the raw JSON pane survives as a developer affordance or moves
-  behind a per-row disclosure.
-- How a replayed session shows "this is not a live board" without turning
-  the timeline grey and unreadable.
-- Whether the agent column keeps the conversation or only the plan and
-  the conclusions, with the conversation left to the user's own agent.

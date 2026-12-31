@@ -1,0 +1,347 @@
+﻿/* The bench: boards, the timeline of one run, and the agent's side of it.
+   Tokens come from shared.css; this file only places them. */
+
+.bench {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr) 380px;
+  gap: 10px;
+  padding: 10px;
+  flex: 1;
+  min-height: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.bench > .panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* A long label or session title is cut, not allowed to push the head of the
+   panel wider than the column it lives in. */
+.bench .panel-head { gap: 8px; }
+
+/* Two lines: the run, then the controls. Specificity matches the shared
+   `.panel > .panel-head` rule so the stretch wins. */
+.panel.timeline > .panel-head {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.head-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.head-line > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.head-line select {
+  flex: 0 1 200px;
+  min-width: 120px;
+  max-width: none;
+}
+
+.head-line button { flex: none; }
+
+.bench .panel-body {
+  overflow-y: auto;
+  overflow-x: clip;
+  min-height: 0;
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+/* Nothing beside the body shrinks: a squeezed strip or button collapses into
+   a grey bar instead of scrolling the body that holds it. */
+.boards .board-list,
+.boards .stack,
+.target-strip,
+.agent-body > * { flex: none; }
+
+.bench .panel > .panel-body {
+  overflow-x: clip;
+}
+
+/* A panel scrolls down; a scrollbar is not part of the picture, so the one
+   that appears is thin and follows the border colour. */
+.bench .panel-body::-webkit-scrollbar { width: 8px; height: 8px; }
+.bench .panel-body::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 4px;
+}
+.bench .panel-body::-webkit-scrollbar-track { background: transparent; }
+
+/* ---- boards ------------------------------------------------------------- */
+
+/* A form field shrinks with its column: the stock input width would push the
+   second field of a pair past the panel and turn the whole column into a
+   sideways scroller. */
+.boards .grid2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.boards .field input,
+.boards .field select { width: 100%; min-width: 0; box-sizing: border-box; }
+.boards .actions input { min-width: 0; box-sizing: border-box; }
+
+.board-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.board {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  width: 100%;
+}
+
+.board:hover { border-color: var(--border-strong); }
+.board[aria-current="true"] { border-color: var(--accent); background: var(--bg-selected); }
+
+.board-id {
+  font-weight: 600;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.board-facts {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.board-tail {
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.board-acts {
+  display: flex;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.board-acts button {
+  font-size: 11px;
+  padding: 2px 6px;
+}
+
+/* ---- timeline ----------------------------------------------------------- */
+
+.timeline-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.actbar {
+  display: grid;
+  grid-template-columns: minmax(160px, 220px) minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.actbar input {
+  font-family: var(--mono);
+  font-size: 12px;
+  min-width: 0;
+}
+
+.actbar select { min-width: 0; }
+
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.row {
+  border-left: 3px solid transparent;
+  padding: 4px 8px 4px 6px;
+  border-radius: 4px;
+  background: var(--surface-1);
+}
+
+.row.ok { border-left-color: var(--success); }
+.row.fail { border-left-color: var(--error); }
+.row.unknown { border-left-color: var(--warning); }
+
+.row-line {
+  display: grid;
+  grid-template-columns: 62px minmax(120px, 200px) 62px 66px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  cursor: pointer;
+}
+
+.row-time { color: var(--muted); font-size: 11px; }
+.row-op { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.row-dur { color: var(--muted); text-align: right; font-size: 11px; }
+.row-result { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row.fail .row-result { color: var(--text); }
+
+.chip {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid currentColor;
+  text-align: center;
+}
+
+.chip.ok { color: var(--success); }
+.chip.fail { color: var(--error); }
+.chip.unknown { color: var(--warning); }
+
+.row-more {
+  display: none;
+  margin: 4px 0 2px 62px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--inset);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.row[aria-expanded="true"] .row-more { display: block; }
+
+.row-more a,
+.row-more button.link {
+  color: var(--accent);
+  text-decoration: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* ---- target strip ------------------------------------------------------- */
+
+.target-strip {
+  border-top: 1px solid var(--border);
+  padding: 6px 10px;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--bg-alt);
+  flex: none;
+  overflow: hidden;
+}
+
+.target-strip b { color: var(--text); font-weight: 600; }
+.target-strip .empty { color: var(--warning); }
+
+/* ---- agent -------------------------------------------------------------- */
+
+.agent-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.agent-body textarea {
+  width: 100%;
+  font-family: var(--mono);
+  font-size: 12px;
+  resize: vertical;
+}
+
+.summary {
+  display: flex;
+  gap: 10px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  background: var(--surface-2);
+  flex-wrap: wrap;
+}
+
+.summary b { color: var(--text); }
+
+.notes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.notes li {
+  border-left: 3px solid var(--accent);
+  background: var(--surface-1);
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.notes .meta { color: var(--muted); font-family: var(--mono); font-size: 10px; display: block; }
+
+@media (max-width: 1100px) {
+  .bench { grid-template-columns: 240px minmax(0, 1fr); }
+  .bench > .agent { grid-column: 1 / -1; max-height: 240px; }
+}
+
+/* The status line and the header chip say what the engine last answered;
+   an error is never silent. */
+.status.err { color: var(--error); }
+.topbar .transport.err { color: var(--error); }
+.path:empty { display: none; }
+
+
+
+
+
+
+
+
+
+
+
