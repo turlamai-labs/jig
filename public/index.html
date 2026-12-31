@@ -145,10 +145,13 @@
       <ol class="notes" id="noteList"></ol>
       <p class="note" id="agentEmpty"></p>
       <!-- The run leaving the tool: one Markdown file, no Jig needed to read
-           it. Available on any run, signed or not. -->
+           it. Available on any run, signed or not. The button beside it takes
+           a stray run back, and only a closed unsigned one. -->
       <div class="actions export-row">
         <button type="button" id="exportBtn"></button>
         <span class="path" id="exportPath"></span>
+        <span class="spacer"></span>
+        <button type="button" id="removeBtn"></button>
       </div>
     </div>
   </aside>
@@ -209,6 +212,21 @@
       <span class="spacer"></span>
       <button type="button" id="signDisputeBtn"></button>
       <button type="button" class="primary" id="signAgreeBtn"></button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Remove: a stray run leaves the picker. The dialog says what is deleted
+     and what stays, because an archive is the thing this product keeps. -->
+<dialog class="dialog" id="removeDialog">
+  <h2 id="removeTitle"></h2>
+  <p class="note" id="removeBody"></p>
+  <p class="path" id="removePath"></p>
+  <form method="dialog">
+    <div class="actions">
+      <button type="submit" value="cancel" id="removeCancelBtn"></button>
+      <span class="spacer"></span>
+      <button type="button" class="primary" id="removeConfirmBtn"></button>
     </div>
   </form>
 </dialog>

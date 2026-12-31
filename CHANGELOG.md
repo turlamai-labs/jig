@@ -8,6 +8,14 @@ semver.
 
 ### Added
 
+- **A stray run can be taken back.** `session_remove` deletes one archive
+  file, under the same two rules the rest of the archive has: an open run is
+  being written into (`session.open`) and a signed run is final
+  (`session.sealed`, export it instead). Evidence stays — it is content
+  addressed, and another run may cite it. The window gains a `Remove run`
+  button beside `Export run`, enabled only for a closed unsigned run, behind a
+  dialog that says what is deleted and what is kept.
+
 - **The run leaves the tool.** `session_export` writes one archived run as a
   Markdown file — target, plan, acceptance condition, decision, sign-off, every
   action with its verdict, reason, duration and evidence ids, the conclusions
@@ -91,7 +99,7 @@ semver.
   `evidence_show`. `session_act` runs any operation of the table inside a
   run and records the verdict instead of raising, which is what makes a
   failed flash an archived fact rather than a lost error. `tests/bench-test.rkt`
-  (147 assertions) and a new verify gate cover the loop add board → open run
+  (155 assertions) and a new verify gate cover the loop add board → open run
   → three actions with opposite verdicts (one made straight at the operation
   table while the run is focused) → anchored note → judged close → second
   person's sign-off sealing it → read back → diff a second run.

@@ -30,6 +30,7 @@
          session-note!
          session-close!
          session-sign!
+         session-remove!
          session-export!
          session-diff
          session-summary
@@ -432,6 +433,24 @@
         'path (path->string (session-path id))))
 
 ;; ---- export ----------------------------------------------------------------
+;; ---- removing ---------------------------------------------------------------
+
+;; A stray run - opened on the wrong board, closed a minute later - stays in
+;; the picker forever, because an archive is a file. Removing it follows the
+;; same two rules the rest of the archive has: a run being worked on cannot
+;; vanish under the agent writing into it, and a signed run cannot vanish at
+;; all - it may only leave the machine as an export.
+(define (session-remove! id)
+  (define s (session-required id))
+  (when (session-sealed? s)
+    (raise-jig-error 'session-sealed id))
+  (when (equal? (hash-ref s 'status "open") "open")
+    (raise-jig-error 'session-open id))
+  (define path (session-path id))
+  (when (file-exists? path) (delete-file path))
+  (when (equal? (session-focused) id) (session-focus-clear!))
+  (hash 'session id 'removed #t 'path (path->string path)))
+
 ;; ---- export ----------------------------------------------------------------
 
 ;; The archive as one file you can attach to a ticket, paste into a review or

@@ -121,6 +121,12 @@
    'bench-export "导出这次运行"
    'bench-export-hint "把这次运行写成一个 Markdown 文件：不装 Jig 也能读，附到工单里或直接邮件发出去。"
    'bench-export-done "已写到 ~a"
+   'bench-remove "删除这次运行"
+   'bench-remove-hint "删掉这次运行的档案文件。只有已关闭且未签字的运行可以删：签过字的运行是终版，只能以导出的形式带走。"
+   'bench-remove-title "删掉这次运行？"
+   'bench-remove-body "档案文件从这台机器上删除。证据保留——别的运行可能引用它。这里处理的是开错了板、开了一分钟就放弃的那种运行。"
+   'bench-remove-confirm "删除"
+   'bench-remove-cancel "留着"
 
    ;; ---- 错误 ----
    'err-arg "参数没有指向任何目标或配置。"

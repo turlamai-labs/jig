@@ -68,6 +68,8 @@ duration. A session can be:
 - **exported** — one Markdown file carrying the plan, the actions, the
   verdicts, the conclusions and the commands to replay them, for anyone who
   does not run Jig
+- **removed** — a closed, unsigned run can be deleted from the picker; an
+  open run is being written into, and a signed one may only leave as a file
 
 A session outlives the process, the IDE and the agent. That is the point:
 an agent's next attempt starts from a record, not from zero.

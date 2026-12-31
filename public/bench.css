@@ -425,6 +425,9 @@
   border-top: 1px solid var(--border);
   padding-top: 8px;
 }
+
+.export-row .spacer { flex: 1; }
+.export-row .path { min-width: 0; }
 .export-row .path {
   font-family: var(--mono);
   font-size: 10px;

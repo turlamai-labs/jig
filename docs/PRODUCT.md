@@ -97,7 +97,9 @@ can be repeated and compared instead of hoped for.
    sealed run exports as one Markdown file — plan, actions with verdicts and
    reasons, conclusions with anchors, the commands to replay it — for anyone
    who does not run Jig. The file, not a link, is what a review or a ticket
-   gets.
+   gets. **Landed: the exit.** A closed unsigned run can be removed from the
+   picker (the evidence stays); a signed run cannot — it leaves this machine
+   only as an export.
 
 Breadth comes last: a toolchain is added when it has a board and a
 session, not when it has an adapter.

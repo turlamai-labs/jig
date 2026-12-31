@@ -122,6 +122,12 @@
    'bench-export "Export run"
    'bench-export-hint "Write this run as one Markdown file: readable without Jig, so it can be attached to a ticket or mailed."
    'bench-export-done "Run written to ~a"
+   'bench-remove "Remove run"
+   'bench-remove-hint "Delete this run's archive file. Only a closed, unsigned run can be removed: a signed run is final and may only leave as an export."
+   'bench-remove-title "Remove this run?"
+   'bench-remove-body "The archive file is deleted from this machine. Evidence stays, because another run may cite it. A stray run — the wrong board, abandoned a minute in — is what this is for."
+   'bench-remove-confirm "Remove"
+   'bench-remove-cancel "Keep it"
 
    ;; ---- errors (keys are the stable codes the agent faces report) ----
    'err-arg "The arguments do not name a target or a configuration."

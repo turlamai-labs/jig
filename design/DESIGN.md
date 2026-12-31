@@ -166,6 +166,12 @@ measurements stand as history for the window that shipped them.
   with anchors, the commands to replay it — and the button names the file it
   wrote. The reader does not need Jig, a board, or this machine; a sealed run
   exports like any other, because the seal stops edits, not copies.
+- **A stray run can be taken back, a signed one cannot.** `Remove run` sits
+  beside `Export run` and is enabled only for a closed, unsigned run; its
+  dialog says that the file goes and the evidence stays. A run being written
+  into cannot vanish under the agent, and a signed run leaves this machine
+  only as an export. That is the whole lifecycle of an archive: it exists, it
+  is judged, it is signed, and then it is either handed over or deleted.
 - **Slow is shown as slow.** Each row's duration sits beside a small track
   filled by that action's share of the run, so the eighteen second flash is a
   full bar and the millisecond read is a stub before either number is read.
