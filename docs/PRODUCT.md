@@ -69,12 +69,16 @@ can be repeated and compared instead of hoped for.
 1. **Bench.** Board inventory and reservation, session archive on disk,
    timeline in the app, `verdict` contract on every action. CCS is the
    first toolchain because it is the only one measured on a real board
-   here; IAR follows on the same contract.
-2. **Replay.** Open an archived session, scrub it, diff two runs, and
-   hand an agent the archive instead of the board.
-3. **Plan and review.** Acceptance conditions on a plan, evidence
-   anchors from a conclusion back to the run, and a review view for the
-   person signing off.
+   here; IAR and Keil answer on the same contract. **Landed** — #15.
+2. **Replay.** An archived run opens with no board attached, and two runs
+   of the same board compare line by line (`same`, `changed`, `added`,
+   `removed`) in the window and from the CLI. **Landed** — #15, #18.
+   Not yet: a diff aligned by what the action was rather than by its index.
+3. **Plan and review.** A plan and an acceptance condition are written
+   before the first action; the close answers that condition (met,
+   not-met, undecided) and refuses to be silent; a `met` carrying a failed
+   action says so. **Landed** — the review round. Not yet: a review view for
+   a second person signing off, and an archive that is immutable once signed.
 
 Breadth comes last: a toolchain is added when it has a board and a
 session, not when it has an adapter.

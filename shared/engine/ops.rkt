@@ -486,7 +486,8 @@
                         (opt input "toolchain" "ccs")
                         (opt input "holder" "agent")
                         (json-params-strings (json-params (opt input "params" "")))
-                        (opt input "plan" "")))))
+                        (opt input "plan" "")
+                        (opt input "acceptance" "")))))
 
 (define (handler/session-list input)
   (run (lambda ()
@@ -499,6 +500,8 @@
                        'closed (hash-ref s 'closed "")
                        'status (hash-ref s 'status "open")
                        'plan (hash-ref s 'plan "")
+                       'acceptance (hash-ref s 'acceptance "")
+                       'decision (hash-ref s 'decision "")
                        'summary (session-summary s)))))))
 
 (define (handler/session-show input)
@@ -506,6 +509,7 @@
          (define s (session-required (format "~a" (hash-ref input "session"))))
          (define tail (max 1 (min 500 (opt input "actions" 50))))
          (define actions (hash-ref s 'actions '()))
+         (define summary (session-summary s))
          (hash 'session (hash 'id (hash-ref s 'id)
                               'board (hash-ref s 'board "")
                               'toolchain (hash-ref s 'toolchain)
@@ -514,7 +518,15 @@
                               'closed (hash-ref s 'closed "")
                               'status (hash-ref s 'status "open")
                               'plan (hash-ref s 'plan "")
-                              'summary (session-summary s))
+                              'acceptance (hash-ref s 'acceptance "")
+                              'decision (hash-ref s 'decision "")
+                              'closedBy (hash-ref s 'closedBy "")
+                              'closedNote (hash-ref s 'closedNote "")
+                              ;; A run called met while something failed or
+                              ;; stayed unknown: true, and the surface says so.
+                              'conflict (and (equal? (hash-ref s 'decision "") "met")
+                                             (> (+ (hash-ref summary 'fail 0) (hash-ref summary 'unknown 0)) 0))
+                              'summary summary)
                'bindings (session-bindings s)
                'notes (hash-ref s 'notes '())
                'actions (take-right actions (min tail (length actions)))
@@ -601,7 +613,9 @@
 (define (handler/session-close input)
   (run (lambda ()
          (session-close! (format "~a" (hash-ref input "session"))
-                         (opt input "note" "")))))
+                         (opt input "note" "")
+                         (opt input "decision" "")
+                         (opt input "author" "person")))))
 
 (define (handler/session-diff input)
   (run (lambda ()
@@ -878,8 +892,9 @@
                             (option 'toolchain String)
                             (option 'holder String)
                             (option 'params String)
-                            (option 'plan String))
-        "Open a session on a board: it holds the board (when board is given), remembers the bindings (params, a JSON object such as {\"sessionId\":\"1\",\"coreId\":\"0\"}), and writes the archive. Every later action goes through session_act, so the agent stops carrying session ids and core ids itself."
+                            (option 'plan String)
+                            (option 'acceptance String))
+        "Open a session on a board: it holds the board (when board is given), remembers the bindings (params, a JSON object such as {\"sessionId\":\"1\",\"coreId\":\"0\"}), and writes the archive. Write the plan (what you mean to establish) and the acceptance condition (what would make the run met) before you touch the target: they are what the archive is judged against later. Every later action goes through session_act, so the agent stops carrying session ids and core ids itself."
         'write handler/session-open)
     (op 'session_act (list (schema-parameter 'session String)
                            (schema-parameter 'op String)
@@ -898,11 +913,14 @@
                             (option 'anchors String))
         "Attach a conclusion to a session. anchors is a comma separated list of action numbers or evidence ids the conclusion rests on; a note without anchors is shown as unknown, never as a finding."
         'write handler/session-note)
-    (op 'session_close (list (schema-parameter 'session String) (option 'note String))
-        "Close a session: stamp it, count the actions, release the board."
+    (op 'session_close (list (schema-parameter 'session String)
+                             (option 'note String)
+                             (option 'decision String)
+                             (option 'author String))
+        "Close a session: stamp it, count the actions, release the board. decision answers the acceptance condition the run declared and is required when there is one: met, not-met or undecided. A run closed met while an action failed or stayed unknown answers conflict: true - that is allowed, the surface prints it."
         'write handler/session-close)
     (op 'session_diff (list (schema-parameter 'a String) (schema-parameter 'b String))
-        "Compare two archived sessions of the same board action by action: same index and operation line up, changed verdicts and reasons are flagged. Use it for \"this boot took 7 s, that one 26 min\"."
+        "Compare two archived sessions of the same board action by action: the same index lines up, and each row is named same, changed (operation, verdict, reason or message differ), added (only in b) or removed (only in a). Use it for \"this boot took 7 s, that one 26 min\"."
         'read handler/session-diff)
     (op 'evidence_show (list (schema-parameter 'id String))
         "The stored evidence behind an action: the operation's full answer, kept by id and readable without the board."

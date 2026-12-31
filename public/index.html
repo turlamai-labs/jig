@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jig</title>
 <link rel="stylesheet" href="shared.css?v=5">
-<link rel="stylesheet" href="bench.css?v=2">
+<link rel="stylesheet" href="bench.css?v=3">
 </head>
 <body>
 
@@ -94,6 +94,10 @@
         <button type="button" class="primary" id="sessionOpenBtn"></button>
         <button type="button" id="sessionCloseBtn"></button>
       </div>
+      <div class="head-line">
+        <select id="diffSelect" aria-label="Compare with"></select>
+        <button type="button" id="diffBtn"></button>
+      </div>
     </div>
     <div class="panel-body timeline-body">
       <div class="actbar">
@@ -102,6 +106,7 @@
         <button type="button" class="primary" id="actBtn"></button>
       </div>
       <ol class="timeline" id="timelineList"></ol>
+      <p class="note" id="diffNote"></p>
       <p class="note" id="timelineEmpty"></p>
     </div>
     <div class="target-strip" id="targetStrip"></div>
@@ -118,6 +123,11 @@
         <label for="planText" id="lblPlan"></label>
         <textarea id="planText" rows="3" spellcheck="false"></textarea>
       </div>
+      <div class="field">
+        <label for="acceptanceText" id="lblAcceptance"></label>
+        <textarea id="acceptanceText" rows="2" spellcheck="false"></textarea>
+      </div>
+      <div class="verdict-line" id="decisionLine"></div>
       <div class="field">
         <label for="noteText" id="lblNote"></label>
         <textarea id="noteText" rows="2" spellcheck="false"></textarea>
@@ -145,6 +155,26 @@
     <div class="actions">
       <span class="spacer"></span>
       <button type="submit" id="evidenceCloseBtn"></button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Close: a run is judged, not bookmarked. If it declared an acceptance
+     condition, one of the three answers is required. -->
+<dialog class="dialog" id="closeDialog">
+  <h2 id="closeTitle"></h2>
+  <p class="note" id="closeAcceptance"></p>
+  <div class="field">
+    <label for="closeNote" id="lblCloseNote"></label>
+    <textarea id="closeNote" rows="2" spellcheck="false"></textarea>
+  </div>
+  <form method="dialog">
+    <div class="actions">
+      <button type="submit" value="cancel" id="closeCancelBtn"></button>
+      <span class="spacer"></span>
+      <button type="button" id="closeUndecidedBtn"></button>
+      <button type="button" id="closeNotMetBtn"></button>
+      <button type="button" class="primary" id="closeMetBtn"></button>
     </div>
   </form>
 </dialog>

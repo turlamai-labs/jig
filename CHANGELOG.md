@@ -8,6 +8,24 @@ semver.
 
 ### Added
 
+- **A run is judged, not bookmarked.** `session_open` takes an
+  `acceptance` condition beside the plan; `session_close` takes
+  `decision` (met, not-met, undecided) and `author`. A run that declared
+  an acceptance condition cannot be closed without answering it — the
+  close fails with `session.decision-unstated` instead of silently
+  stamping the file. Closing a run met while an action failed or stayed
+  unknown is allowed and answers `conflict: true`, which the window prints
+  in the warning colour. The archive gains `acceptance`, `decision` and
+  `closedBy` fields; `session_show` returns them, and the close dialog
+  asks the judgement rather than offering a bare button.
+
+- **Two runs on one line each.** `session_diff` names every row instead of
+  flagging a boolean: `same`, `changed` (operation, verdict, reason or
+  message differ), `added` (only in the second run) and `removed` (only in
+  the first), each carrying both sides' verdicts, durations and evidence
+  ids. The window's header offers the previous run of the same board, and
+  comparing shows the two runs aligned, `same` rows at lower contrast.
+
 - **The bench, as code (2026-12-31).** The three objects the new definition
   rests on now exist in the engine and the window: `shared/engine/verdict.rkt`
   (ok / fail / unknown, a closed set of reason keys such as `tool.missing`,
@@ -24,8 +42,9 @@ semver.
   `evidence_show`. `session_act` runs any operation of the table inside a
   run and records the verdict instead of raising, which is what makes a
   failed flash an archived fact rather than a lost error. `tests/bench-test.rkt`
-  (71 assertions) and a new verify gate cover the loop add board → open run
-  → two actions with opposite verdicts → anchored note → close → read back.
+  (87 assertions) and a new verify gate cover the loop add board → open run
+  → two actions with opposite verdicts → anchored note → judged close →
+  read back → diff a second run.
 
 - **Three-column surface** (`public/index.html`, `public/bench.css`,
   `public/app.js`): boards, the timeline of one run, and the agent's column,

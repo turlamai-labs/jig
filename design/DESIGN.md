@@ -42,14 +42,25 @@ Three columns, fixed order, the middle one is the product:
 | Column | Width | Holds |
 | --- | --- | --- |
 | Boards | 280 px | board cards: identity, state, holder, last run; the add-board form below them |
-| Timeline | flexible | header (run, status badge, run picker, open/close), the action bar, the actions of the current run, and the live target strip docked at its foot |
-| Agent | 380 px | the plan the agent wrote, the conclusions with their anchors, the run's summary |
+| Timeline | flexible | header (run, status badge, run picker, open/close, then the run-to-compare-with picker), the action bar, the actions of the current run, and the live target strip docked at its foot |
+| Agent | 380 px | the plan the agent wrote, the acceptance condition it is judged against, that judgement, the conclusions with their anchors, the run's summary |
 
 A timeline row, in this order, never rearranged: time · action · verdict
 chip · duration · one-line result. Expanded, it shows the reason key, what
 would settle it, the exact `jig … --flag` call, and the evidence ids it
 produced, each of which opens the evidence pane without leaving the
 timeline. Rows are the only place `verdict` colours appear in bulk.
+
+A compared row keeps the same five columns, with the status where the time
+goes: same · changed · added · removed, then the operation, then both
+runs' verdicts with an arrow between them. `same` rows stay in the list at
+lower contrast, because two runs are only readable when they line up.
+
+Closing a run is a judgement, so the close opens a dialog: the acceptance
+condition in full, one line of what the run settled, and three answers —
+met, not-met, undecided. On a closed run that line sits under the
+acceptance condition, and a `met` carrying a failed or unknown action says
+so in the warning colour instead of hiding it.
 
 The target strip (the selected core's PC, register deltas since the last
 action, serial tail with arrival times) wraps rather than scrolls
@@ -70,9 +81,11 @@ components reused as-is: `.panel`, `.panel-head`, `.field`, `.grid2`,
 ### The bench, three columns (2026-12-31)
 
 The window that ships the new definition. `verify.rkt` runs the engine the
-page calls, opens a run on a throwaway board, records one ok and one failed
-action, anchors a conclusion to both, closes the run, and reloads the window
-so the capture shows that run.
+page calls, opens a run on a throwaway board with an acceptance condition,
+records one ok and one failed action, anchors a conclusion to both, checks
+that a silent close is refused, closes it met (and reports the failure it
+carries), then opens a second, shorter run and diffs the two. It reloads
+the window so the capture shows the result.
 
 | Gate | Result |
 | --- | --- |
@@ -82,7 +95,7 @@ so the capture shows that run.
 | log-tail (skipped with a sentence when this machine has no IDE log) | pass |
 | err-arg / err-path (bad call, missing file never reaches a tool) | pass |
 | history (the failed flash call is listed with its verdict) | pass |
-| bench (board → run → two verdicts → anchored note → close → read back, board free) | pass |
+| bench (board → run with acceptance → two verdicts → anchored note → silent close refused → close met with its conflict → read back → second run → diff, board free) | pass |
 | i18n-aligned (en and zh name the same keys) | pass |
 | capture | pass |
 
@@ -116,4 +129,19 @@ measurements stand as history for the window that shipped them.
 - **The agent column holds the plan and the conclusions, not a chat.** The
   conversation belongs to the agent the user already runs; Jig stores what
   the agent wrote and every anchor back to an action.
+- **A run is judged, not bookmarked.** The acceptance condition is written
+  before the first action and answered at the close; a run that declared one
+  cannot be closed without saying met, not-met or undecided. Calling a run
+  met while an action failed is allowed — pretending is not, so the surface
+  prints the conflict.
+- **Comparing two runs is one click, not an export.** The header offers the
+  previous run of the same board; the rows line up by index and each one is
+  named same, changed, added or removed.
+
+## Still open
+
+- A diff aligned by what the action *was* rather than by its index, so an
+  inserted step does not push every later row into `changed`.
+- Review and sign-off: a person other than the runner marking the judgement
+  final, with the archive immutable from that point.
 

@@ -23,9 +23,12 @@ function fmt(key) {
 var BOARDS = [];
 var SESSIONS = [];
 var CURRENT = null;      // session_show answer of the selected run
+var DIFF = null;         // session_diff answer while comparing two runs
 var OPS = [];
 var selectedBoard = null;
 var planDraft = '';
+var acceptanceDraft = '';
+var compareWith = '';
 
 // ---- dom ------------------------------------------------------------------
 function $(id) { return document.getElementById(id); }
@@ -194,6 +197,7 @@ function loadSessions() {
     renderSessionPicker();
     if (CURRENT && !SESSIONS.some(function (s) { return s.id === CURRENT.session.id; })) {
       CURRENT = null;
+      DIFF = null;
       renderSession();
     }
   }).catch(function (e) {
@@ -215,7 +219,57 @@ function renderSessionPicker() {
     sel.appendChild(option);
   });
   sel.value = CURRENT ? CURRENT.session.id : '';
-  $('sessionCloseBtn').disabled = !CURRENT;
+  $('sessionCloseBtn').disabled = !CURRENT || CURRENT.session.status !== 'open';
+}
+
+// The run to compare against: the previous one on the same board, unless the
+// person picked another. Older runs are later in the list, so the first match
+// is the nearest earlier run.
+function renderDiffPicker() {
+  var sel = $('diffSelect');
+  var button = $('diffBtn');
+  sel.textContent = '';
+  button.textContent = DIFF ? t('bench-diff-clear') : t('bench-diff');
+  if (!CURRENT) {
+    sel.disabled = true;
+    button.disabled = true;
+    var blank = text('option', null, t('bench-diff-none'));
+    blank.value = '';
+    sel.appendChild(blank);
+    return;
+  }
+  var others = SESSIONS.filter(function (s) { return s.id !== CURRENT.session.id; });
+  var sameBoard = others.filter(function (s) { return s.board === CURRENT.session.board; });
+  var list = sameBoard.length ? sameBoard : others;
+  if (!list.length) {
+    sel.disabled = true;
+    button.disabled = true;
+    var none = text('option', null, t('bench-diff-none'));
+    none.value = '';
+    sel.appendChild(none);
+    return;
+  }
+  sel.disabled = !!DIFF;
+  button.disabled = false;
+  list.forEach(function (s) {
+    var option = text('option', null, s.id);
+    option.value = s.id;
+    option.title = (s.board || '—') + ' · ' + s.opened + ' · ' + (s.decision || s.status);
+    sel.appendChild(option);
+  });
+  if (!compareWith || !list.some(function (s) { return s.id === compareWith; })) {
+    compareWith = list[0].id;
+  }
+  sel.value = compareWith;
+}
+
+function toggleDiff() {
+  if (DIFF) { DIFF = null; renderSession(); return; }
+  if (!CURRENT || !compareWith) return;
+  op('session_diff', { a: compareWith, b: CURRENT.session.id }).then(function (r) {
+    DIFF = r;
+    renderSession();
+  }).catch(function () {});
 }
 
 function openSession() {
@@ -225,20 +279,44 @@ function openSession() {
     board: selectedBoard,
     toolchain: board.toolchain || 'ccs',
     holder: 'person',
-    plan: planDraft || ''
+    plan: planDraft || '',
+    acceptance: acceptanceDraft || ''
   }).then(function (s) {
+    DIFF = null;
     return selectSession(s.id);
   }).then(loadSessions).then(loadBoards).catch(function () {});
 }
 
-function closeSession() {
+// Closing is a judgement: the dialog asks what this run settled and, when the
+// run declared an acceptance condition, which of met / not-met / undecided
+// applies. The engine refuses a silent close in that case.
+function openCloseDialog() {
+  if (!CURRENT || CURRENT.session.status !== 'open') return;
+  var s = CURRENT.session;
+  $('closeTitle').textContent = t('bench-close-title');
+  $('closeAcceptance').textContent = s.acceptance
+    ? t('bench-acceptance') + ': ' + s.acceptance
+    : t('bench-acceptance-none');
+  $('closeNote').value = '';
+  $('closeDialog').showModal();
+}
+
+function closeWith(decision) {
   if (!CURRENT) return;
-  op('session_close', { session: CURRENT.session.id }).then(function () {
+  op('session_close', {
+    session: CURRENT.session.id,
+    note: $('closeNote').value.trim(),
+    decision: decision,
+    author: 'person'
+  }).then(function () {
+    $('closeDialog').close();
+    DIFF = null;
     return selectSession(CURRENT.session.id);
   }).then(loadSessions).then(loadBoards).catch(function () {});
 }
 
 function selectSession(id) {
+  DIFF = null;
   if (!id) { CURRENT = null; renderSession(); return Promise.resolve(); }
   return op('session_show', { session: id }).then(function (r) {
     CURRENT = r;
@@ -285,15 +363,19 @@ function renderSession() {
   var list = $('timelineList');
   list.textContent = '';
   var open = CURRENT && CURRENT.session.status === 'open';
+  var panel = document.querySelector('.bench .panel.timeline');
+  if (panel) panel.classList.toggle('comparing', !!DIFF);
 
   $('timelineEmpty').textContent = t('bench-timeline-empty');
   $('timelineEmpty').hidden = !!CURRENT;
   $('sessionSelect').value = CURRENT ? CURRENT.session.id : '';
-  $('actBtn').disabled = !open;
-  $('opParams').disabled = !open;
-  $('opSel').disabled = !open;
+  $('actBtn').disabled = !open || !!DIFF;
+  $('opParams').disabled = !open || !!DIFF;
+  $('opSel').disabled = !open || !!DIFF;
   $('sessionCloseBtn').disabled = !open;
   $('noteBtn').disabled = !CURRENT;
+  renderDiffPicker();
+  $('diffNote').hidden = !DIFF;
 
   if (!CURRENT) {
     $('sessionTitle').textContent = t('bench-timeline');
@@ -301,9 +383,12 @@ function renderSession() {
     $('sessionBadge').className = 'badge';
     $('sessionSummary').textContent = '';
     $('noteList').textContent = '';
+    $('decisionLine').textContent = '';
     $('agentEmpty').hidden = true;
     $('planText').value = planDraft;
     $('planText').readOnly = false;
+    $('acceptanceText').value = acceptanceDraft;
+    $('acceptanceText').readOnly = false;
     renderTargetStrip();
     return;
   }
@@ -316,8 +401,16 @@ function renderSession() {
   badge.className = 'badge' + (open ? '' : ' quiet');
   $('sessionBadge').title = CURRENT.path || '';
 
-  var actions = CURRENT.actions || [];
-  actions.forEach(function (a) { list.appendChild(renderRow(a)); });
+  if (DIFF) {
+    var rows = DIFF.rows || [];
+    var counts = { same: 0, changed: 0, added: 0, removed: 0 };
+    rows.forEach(function (r) { counts[r.status] = (counts[r.status] || 0) + 1; });
+    $('diffNote').textContent = fmt('bench-diff-summary', counts.same, counts.changed, counts.added, counts.removed);
+    rows.forEach(function (r) { list.appendChild(renderDiffRow(r)); });
+  } else {
+    var actions = CURRENT.actions || [];
+    actions.forEach(function (a) { list.appendChild(renderRow(a)); });
+  }
 
   var sum = CURRENT.session.summary || {};
   var summary = $('sessionSummary');
@@ -327,7 +420,7 @@ function renderSession() {
     item.appendChild(text('b', null, pair[1]));
     summary.appendChild(item);
   });
-  summary.appendChild(text('span', null, (actions.length || 0) + ' × ' + duration(sum.seconds || 0)));
+  summary.appendChild(text('span', null, ((CURRENT.actions || []).length || 0) + ' × ' + duration(sum.seconds || 0)));
 
   var notes = CURRENT.notes || [];
   var noteList = $('noteList');
@@ -345,7 +438,32 @@ function renderSession() {
 
   $('planText').value = s.plan || '';
   $('planText').readOnly = true;
+  $('acceptanceText').value = s.acceptance || '';
+  $('acceptanceText').readOnly = true;
+  renderDecisionLine();
   renderTargetStrip();
+}
+
+// The judgement, with the red flag it may carry: a run called met while an
+// action failed or stayed unknown says so here rather than hiding it.
+function renderDecisionLine() {
+  var el = $('decisionLine');
+  el.textContent = '';
+  el.hidden = true;
+  if (!CURRENT) return;
+  var s = CURRENT.session;
+  if (!s.decision) return;
+  var tone = s.decision === 'met' ? 'ok' : (s.decision === 'not-met' ? 'fail' : 'unknown');
+  el.hidden = false;
+  el.appendChild(text('span', 'label', t('bench-decision')));
+  el.appendChild(text('span', 'chip ' + tone, t('bench-decision-' + s.decision)));
+  if (s.closedBy || s.closed) {
+    el.appendChild(text('span', 'meta', [s.closedBy, s.closed ? shortTime(s.closed) : ''].filter(Boolean).join(' · ')));
+  }
+  if (s.conflict) {
+    var sum = s.summary || {};
+    el.appendChild(text('span', 'conflict', fmt('bench-close-conflict', (sum.fail || 0) + (sum.unknown || 0))));
+  }
 }
 
 function renderRow(a) {
@@ -384,6 +502,63 @@ function renderRow(a) {
     });
     more.appendChild(evLine);
   }
+  li.appendChild(more);
+
+  line.addEventListener('click', function () {
+    li.setAttribute('aria-expanded', li.getAttribute('aria-expanded') === 'true' ? 'false' : 'true');
+  });
+  return li;
+}
+
+// A diff row carries both sides: the verdict each run gave this step, and the
+// evidence of either. `same` rows are kept so the two runs stay aligned.
+function renderDiffRow(row) {
+  var status = row.status || 'same';
+  var a = row.a;
+  var b = row.b;
+  var face = b || a;
+  var li = text('li', 'row diff ' + status);
+  li.setAttribute('aria-expanded', 'false');
+
+  var line = text('div', 'row-line');
+  line.appendChild(text('span', 'row-status', t('bench-diff-' + status)));
+  line.appendChild(text('span', 'row-op', face.op));
+  var change = text('span', 'verdict-change');
+  if (a) change.appendChild(chip(a.verdict));
+  if (a && b) change.appendChild(text('span', 'arrow', '\u2192'));
+  if (b) change.appendChild(chip(b.verdict));
+  line.appendChild(change);
+  line.appendChild(text('span', 'row-dur', duration(face.seconds)));
+  line.appendChild(text('span', 'row-result', (b && b.message) || (a && a.message) || ''));
+  li.appendChild(line);
+
+  var more = text('div', 'row-more');
+  [['bench-diff-before', a], ['bench-diff-after', b]].forEach(function (pair) {
+    if (!pair[1]) return;
+    var side = pair[1];
+    more.appendChild(text('div', null, t(pair[0]) + ': ' + side.verdict +
+      (side.reason && side.reason !== 'ok' ? ' · ' + side.reason : '')));
+  });
+  var evLine = text('div');
+  evLine.appendChild(text('span', null, t('bench-evidence') + ': '));
+  var any = false;
+  [[a, 'bench-diff-before'], [b, 'bench-diff-after']].forEach(function (pair) {
+    var side = pair[0];
+    if (!side || !(side.evidence || []).length) return;
+    any = true;
+    evLine.appendChild(text('span', 'meta', t(pair[1]) + ' '));
+    side.evidence.forEach(function (id) {
+      var link = text('button', 'link', id);
+      link.type = 'button';
+      link.addEventListener('click', function (e) {
+        e.stopPropagation();
+        showEvidence(id);
+      });
+      evLine.appendChild(link);
+      evLine.appendChild(text('span', null, ' '));
+    });
+  });
+  if (any) more.appendChild(evLine);
   li.appendChild(more);
 
   line.addEventListener('click', function () {
@@ -502,15 +677,24 @@ function applyStrings() {
   $('boardAddBtn').textContent = t('bench-board-add');
   $('sessionOpenBtn').textContent = t('bench-session-open');
   $('sessionCloseBtn').textContent = t('bench-session-close');
+  $('diffSelect').setAttribute('aria-label', t('bench-diff-with'));
+  $('diffBtn').textContent = t('bench-diff');
   $('actBtn').textContent = t('bench-act');
   $('opParams').placeholder = t('bench-params');
   $('agentHead').textContent = t('bench-agent');
   $('lblPlan').textContent = t('bench-plan');
   $('planText').title = t('bench-plan-hint');
+  $('lblAcceptance').textContent = t('bench-acceptance');
+  $('acceptanceText').placeholder = t('bench-acceptance-hint');
   $('lblNote').textContent = t('bench-note');
   $('noteAnchors').placeholder = t('bench-anchors');
   $('noteBtn').textContent = t('bench-add-note');
   $('agentEmpty').textContent = t('bench-agent-empty');
+  $('lblCloseNote').textContent = t('bench-close-note');
+  $('closeMetBtn').textContent = t('bench-close-met');
+  $('closeNotMetBtn').textContent = t('bench-close-not-met');
+  $('closeUndecidedBtn').textContent = t('bench-close-undecided');
+  $('closeCancelBtn').textContent = t('bench-close-cancel');
   $('evidenceCloseBtn').textContent = t('action-close');
   $('aboutTitle').textContent = t('app-name');
   $('aboutCheckBtn').textContent = t('action-check-updates');
@@ -535,8 +719,22 @@ function boot() {
 
   $('boardForm').addEventListener('submit', addBoard);
   $('sessionOpenBtn').addEventListener('click', openSession);
-  $('sessionCloseBtn').addEventListener('click', closeSession);
+  $('sessionCloseBtn').addEventListener('click', openCloseDialog);
   $('sessionSelect').addEventListener('change', function () { selectSession($('sessionSelect').value); });
+  $('diffBtn').addEventListener('click', toggleDiff);
+  $('diffSelect').addEventListener('change', function () {
+    compareWith = $('diffSelect').value;
+    if (DIFF) { DIFF = null; }
+    if (compareWith && CURRENT) {
+      op('session_diff', { a: compareWith, b: CURRENT.session.id }).then(function (r) {
+        DIFF = r;
+        renderSession();
+      }).catch(function () {});
+    }
+  });
+  $('closeMetBtn').addEventListener('click', function () { closeWith('met'); });
+  $('closeNotMetBtn').addEventListener('click', function () { closeWith('not-met'); });
+  $('closeUndecidedBtn').addEventListener('click', function () { closeWith('undecided'); });
   $('actBtn').addEventListener('click', runAction);
   $('noteBtn').addEventListener('click', addNote);
   $('refreshBtn').addEventListener('click', function () {
@@ -551,6 +749,7 @@ function boot() {
     applyTheme(now);
   });
   $('planText').addEventListener('input', function () { planDraft = $('planText').value; });
+  $('acceptanceText').addEventListener('input', function () { acceptanceDraft = $('acceptanceText').value; });
 }
 
 document.addEventListener('DOMContentLoaded', boot);

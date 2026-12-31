@@ -54,6 +54,7 @@
     ("path.missing" "path does not exist" "check the path")
     ("session.unknown" "no such session" "session_list")
     ("session.closed" "session is closed" "session_open")
+    ("session.decision-unstated" "acceptance condition never judged" "close the run with met, not-met or undecided")
     ("op.invalid" "bad call" "check the parameters")
     ("op.unsupported" "not supported here" "tools_list")
     ("internal.error" "internal error" "attach the session archive to the report")))
@@ -97,6 +98,7 @@
         "board-fault" "board.fault"
         "session-unknown" "session.unknown"
         "session-closed" "session.closed"
+        "session-decision-unstated" "session.decision-unstated"
         "err-internal" "internal.error"))
 
 (define (reason-of-error-code code)
