@@ -1,21 +1,28 @@
 # Jig
 
-用一套操作完成编译、烧录、连接和查看目标板——用的是你已经装好的厂商工具：目前支持 Code Composer Studio、IAR Embedded Workbench 和 Keil MDK，探针工具随后。Jig 架在厂商自己的调试服务之上；它不是 Agent、不是调试器，也不做 ECU 刷写。
+嵌入式 ADE 的环境层——你自己的 Agent 与一块真实目标板之间的工作台。Agent 用你信得过的那一个（Claude Code、Codex，任何能走 CLI 或 MCP 的）；Jig 管它管不了的部分：板、会话、证据。它不是 Agent、不是编辑器，也不做 ECU 刷写。
 
 [English](README.md)
 
 ## 为什么做 Jig
 
-让 AI Agent 去点厂商 IDE 的界面，基本都会卡住：点击路径不透明，错误埋在 IDE 日志里，什么都没法复现。Jig 给 Agent（也给人）一张统一的操作表——`ccs_build`、`ccs_flash`、`ccs_debug_launch`、`ccs_read_memory`、`iar_build`、`iar_flash`、`keil_build`、`keil_flash` 等——按 IDE 自己的方式调用厂商工具链，失败时返回真实原因：厂商自己的输出和这次操作期间 IDE 写下的日志行，而不是一句“超时”。
+让 Agent 去点厂商 IDE 的界面，基本都会卡住：点击路径不透明，错误埋在 IDE 日志里，什么都没法复现。眼下行业的答案是“把厂商调试器包成一个 MCP 服务器，丢给 Agent 一张工具表”——演示好看，干到下午就崩：返回的是四千行厂商输出，失败没有稳定的名字，目标板的状态没人记下来，下一次尝试从零开始。这些失败模式在 `docs/ADE.md` 里按本机实测列了出来。
 
-- **Agent 原生。** 每个操作都能无界面地从命令行调用，也以 MCP（stdio）服务的形式提供；两者和桌面应用共用同一张操作表（`shared/engine/ops.rkt`）。
-- **厂商中立。** 工具表写明每个工具链在哪些系统上有版本、本机是否已安装；CCS、IAR、Keil 已有适配器（见 `docs/TOOLCHAIN-HOSTS.md` 和 `docs/PRODUCT.md`）。
-- **证据优先于猜测。** 失败时带着厂商自己的输出。
+Jig 留住工具表给不了的三样东西：
+
+- **板。** 一块板是目标、探针、串口和电源通道，有身份、有持有者。两个 Agent 抢一块板必然互相破坏；带租约的锁让它发生不了。
+- **会话。** 一次目标运行，从开到关，写成磁盘档案：动作、判定、证据、耗时。可回放、可 diff，可以交给 Agent 替代板子。
+- **证据。** 日志行、寄存器与内存快照、调用栈、变量、串口输出、耗时——只存一份，按 id 引用。界面上每一句结论都指向其中一条。
+
+三者背后是一条契约：每个动作回答 `ok` / `fail` / `unknown` 和一个稳定的 `reason` 键，不从厂商输出文本里猜。
+
+- **不做 Agent。** Jig 不实现 Agent，也不持有任何模型密钥。每个操作既是 CLI 命令，也是 MCP 工具，与桌面应用共用同一张操作表（`shared/engine/ops.rkt`）。
+- **厂商工具照原样用。** CCS、IAR、Keil 适配器按 IDE 自己的方式调用厂商工具链（见 `docs/TOOLCHAIN-HOSTS.md`）。
 - **本地优先。** 数据不出机器，不需要账号，没有云端。
 
 ## 当前状态
 
-三个适配器：Code Composer Studio（工具发现、无界面编译、经 UniFlash `dslite` 烧录、经 IDE 的 MCP 服务做调试会话与读内存）、IAR Embedded Workbench（`iarbuild` 编译，`cspybat` 按工程自己的调试设置下载和读内存）、Keil MDK（`UV4.exe` 编译、重编、下载、目标列表）。桌面工作台三者通用。声明支持 macOS、Windows、Linux 三个桌面平台；Agent 入口在有 Racket 和厂商工具的任何系统上都能运行（µVision 只有 Windows 版）。
+三个适配器：Code Composer Studio（工具发现、无界面编译、经 UniFlash `dslite` 烧录、经 IDE 的 MCP 服务做调试会话与读内存）、IAR Embedded Workbench（`iarbuild` 编译，`cspybat` 按工程自己的调试设置下载和读内存）、Keil MDK（`UV4.exe` 编译、重编、下载、目标列表）。台架通过同一张操作表驱动三者，每个动作都有判定和档案。声明支持 macOS、Windows、Linux 三个桌面平台；Agent 入口在有 Racket 和厂商工具的任何系统上都能运行（µVision 只有 Windows 版）。
 
 CCS 调试服务目前做不到的（CCS 21.0，在 AM261x + XDS110 的真实会话上验证）：通过它设置的断点会出现在 IDE 的列表里，但 `continue` 之后目标并没有停在断点上，暂时用单步和 `restart` 来定位；C IO 控制台流要等程序往里写过才存在，`ccs_output` 同时返回目标自身的调试输出。IDE 启动 AI 服务之前必须先信任工作区文件夹——每个文件夹在 IDE 里做一次。
 

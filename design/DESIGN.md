@@ -1,30 +1,97 @@
 # Jig design record
 
-The formal workbench is designed here before it is implemented: an
-interactive prototype in `design/prototype/`, user acceptance, then the
-implementation in `public/`. Until that round, the window is the honest
-face of the first slice.
+The surface is designed here before it is implemented: an interactive
+prototype in `design/prototype/`, acceptance, then the implementation in
+`public/`. Tokens live in `design/prototype/shared.css`; `public/shared.css`
+is a verbatim copy checked by CI.
 
-## Principles (from the family design standard)
+## Taste
 
-- The workbench shows what the tools report; it never invents state.
-  Every number, path and log line on screen comes from an operation.
-- A failure explains itself: the vendor's own words are shown, with the
-  one action that resolves them when there is one.
-- One operation set for people and agents; the UI never grows a feature
-  the operation table does not have.
+What this product is allowed to feel like, in the order it decides things.
+
+1. **The board comes first.** Opening the app answers "which boards are
+   here and who is on them", not "welcome". A bench with no board is the
+   empty state and it says how to get one.
+2. **Physical facts are never hidden.** Probe model and serial, target
+   part, supply voltage, reset count, flash duration, the moment power
+   dropped. If the tool knows it, the surface shows it; a hidden physical
+   fact is a future lie.
+3. **Every conclusion has an anchor.** A sentence like "the DMA never
+   started" must be clickable down to the log line or the register
+   snapshot that says so. No anchor, no sentence — the surface shows
+   `unknown` and what would settle it.
+4. **Slow is shown as slow.** Flashing takes eighteen seconds and opening
+   a session takes eleven. Show progress and the expected remainder; never
+   a spinner that pretends the work is fast.
+5. **The agent's actions are objects.** Each one can be refused before it
+   runs, inspected after, replayed later and compared with the last. The
+   agent is never a voice coming out of a vent.
+6. **Text is the interface.** Every control can print the exact command it
+   ran, and that command reproduces the action. The CLI and the window are
+   the same surface at two densities.
+7. **Silence is an error.** A panel with nothing to say says why it has
+   nothing to say. A blank target view is a bug, not a calm interface.
+8. **Three states, three colours.** `ok`, `fail`, `unknown`. No fourth
+   tone for decoration, no animation that carries meaning the data does
+   not.
+
+## Layout
+
+Three columns, fixed order, the middle one is the product:
+
+| Column | Width | Holds |
+| --- | --- | --- |
+| Boards | 280 px | board cards: identity, state, holder, last run; the add-board form below them |
+| Timeline | flexible | header (run, status badge, run picker, open/close), the action bar, the actions of the current run, and the live target strip docked at its foot |
+| Agent | 380 px | the plan the agent wrote, the conclusions with their anchors, the run's summary |
+
+A timeline row, in this order, never rearranged: time · action · verdict
+chip · duration · one-line result. Expanded, it shows the reason key, what
+would settle it, the exact `jig … --flag` call, and the evidence ids it
+produced, each of which opens the evidence pane without leaving the
+timeline. Rows are the only place `verdict` colours appear in bulk.
+
+The target strip (the selected core's PC, register deltas since the last
+action, serial tail with arrival times) wraps rather than scrolls
+sideways; on a replay it says in one sentence that nothing is attached.
 
 ## Tokens
 
 Semantic names and their use live in `design/prototype/shared.css`
-(copied verbatim to `public/shared.css`). Jig-specific additions at the
-end of the file: `.grid2` (two-column action forms), `.stack` (vertical
-form layout), `.json` (raw operation answer), `.panel.sidebar` (tool
-table column).
+(copied verbatim to `public/shared.css`); nothing in the bench changes
+them. The bench places those tokens in `public/bench.css`: the three-column
+grid, `.board` cards, `.row` with its verdict edge, `.chip` in the three
+verdict colours, `.target-strip`, `.summary` and `.notes`. Shared
+components reused as-is: `.panel`, `.panel-head`, `.field`, `.grid2`,
+`.stack`, `.badge`, `.status`, `.note`, `.json`, `.dialog`.
 
-## Workbench (2026-12-24, multi-toolchain)
+## Measured rounds
 
-Measured on a 150 % display at 1440×900 (CSS viewport ≈ 945 px):
+### The bench, three columns (2026-12-31)
+
+The window that ships the new definition. `verify.rkt` runs the engine the
+page calls, opens a run on a throwaway board, records one ok and one failed
+action, anchors a conclusion to both, closes the run, and reloads the window
+so the capture shows that run.
+
+| Gate | Result |
+| --- | --- |
+| page-loaded, url | pass |
+| tools-discovered (7 vendors; found here: CCS 21.0, IAR 9.70.2, J-Link) | pass |
+| ccs-status, iar-status, keil-status | pass |
+| log-tail (skipped with a sentence when this machine has no IDE log) | pass |
+| err-arg / err-path (bad call, missing file never reaches a tool) | pass |
+| history (the failed flash call is listed with its verdict) | pass |
+| bench (board → run → two verdicts → anchored note → close → read back, board free) | pass |
+| i18n-aligned (en and zh name the same keys) | pass |
+| capture | pass |
+
+Capture: `racket verify.rkt` prints the screenshot path.
+
+### Workbench, one panel per toolchain (2026-12-24, retired 2026-12-31)
+
+Superseded: a panel per vendor is a table of verbs, not a bench. The
+measurements stand as history for the window that shipped them.
 
 | Gate | Result |
 | --- | --- |
@@ -36,56 +103,17 @@ Measured on a 150 % display at 1440×900 (CSS viewport ≈ 945 px):
 | history (the failed flash call is listed with its verdict) | pass |
 | capture | pass |
 
-### Run history panel (2026-12-25)
+## Settled by the bench round
 
-A fourth panel under the result, `section.panel.history` (max-height 240 px,
-its own scroll): one `table.trace.history-table` row per recorded run —
-time, operation, project, verdict, one-line summary — newest first, the
-last 20. The vendor's own words are the summary when a run failed. A
-row click shows the record; a record that names a log shows the end of
-that log (`log_tail`) in the result panel. Empty state: one `.note` line.
-Tokens: `.panel`, `table.trace`, `td.ok` / `td.err`, `button.quiet`.
+- **The raw JSON pane is gone.** It is replaced by the evidence dialog: the
+  bytes behind one action, opened from the row that produced them, with the
+  evidence id as the address. A pane that shows the last answer of anything
+  is a debugger's console, not a bench.
+- **A replayed run says so in the header badge** (`closed — replay`), keeps
+  its rows at full contrast, and disables the action bar. The target strip
+  then says, in a sentence, that nothing is attached to the board: the
+  archive reads, the live state does not pretend.
+- **The agent column holds the plan and the conclusions, not a chat.** The
+  conversation belongs to the agent the user already runs; Jig stores what
+  the agent wrote and every anchor back to an action.
 
-Layout: tool cards in the left column select the toolchain; the action
-forms below it are shared, fields that belong to one toolchain carry
-`data-for` and are hidden for the others. At this viewport the action
-rows stack (`.rows` collapses under 400 px per column).
-
-## First-slice window (2026-12-24)
-
-Measured on a 150 % display at 1440×900 (CSS viewport ≈ 945 px):
-
-| Gate | Result |
-| --- | --- |
-| page-loaded, url | pass |
-| tools-discovered (7 vendors, 3 found: CCS 21.0, IAR 9.70.2, J-Link) | pass |
-| ccs-status (headless build, flash loader, log, service) | pass |
-| log-tail (5 lines of the IDE log) | pass |
-| err-arg / err-path (bad call, missing file never reaches a tool) | pass |
-| capture | pass |
-
-Capture: `racket verify.rkt` prints the screenshot path.
-
-## Target panel (2026-12-25)
-
-Resolves the open question "how the target view shows sessions, cores
-and memory reads next to the build/flash history": a panel between
-the actions and the result, `section#targetPanel`,
-one `table.trace` row per fact — `td.name` the label, the next cell the
-value as the operation returned it (cut at 120 characters). Facts are
-set by the operation that learned them and never inferred: CCS
-`ccs_sessions` (session ids and names), `ccs_connect` (core and
-session), `ccs_state` (the service's answer), a memory read (address
-and bytes); IAR `iar_run` (state, PC) and `iar_read_memory`. Each
-toolchain keeps its own facts; the panel shows the selected one.
-`ccs_disconnect` / `ccs_terminate` drop the connection facts. The
-refresh button runs `ccs_sessions` for CCS and only names the batch
-rule for IAR. Empty state: one `.note` line, different for IAR.
-Tokens: `.panel`, `table.trace`, `td.name`, `button.quiet`, `.note`.
-
-## Open design questions (later rounds)
-
-- Whether the raw JSON pane stays as a developer affordance or moves
-  behind a toggle.
-- How a failed launch presents the IDE log lines (inline list vs. the
-  log pane).

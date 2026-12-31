@@ -1,5 +1,5 @@
-#lang racket/base
-;; Jig's operation table — the one contract every entry point is derived
+﻿#lang racket/base
+;; Jig's operation table 鈥?the one contract every entry point is derived
 ;; from. The command line (app/cli.rkt) and the MCP server (app/mcp.rkt)
 ;; are thin adapters over this table; the desktop UI calls the same
 ;; procedures. It depends on no UI runtime, so an agent can use it without
@@ -9,14 +9,18 @@
 ;; becomes a string. Errors are app-errors whose `code` is a stable key and
 ;; whose `detail` carries what the agent needs to act (paths, log lines).
 
-(require keel/error
+(require json
+         keel/error
+         keel/json
          keel/operation
          keel/schema
          keel/value
          racket/file
          racket/format
          racket/list
+         racket/string
          "../i18n/en.rkt"
+         "board.rkt"
          "ccs.rkt"
          "discover.rkt"
          "errors.rkt"
@@ -25,7 +29,9 @@
          "iar-cspy.rkt"
          "keil.rkt"
          "csolution.rkt"
-         "probe.rkt")
+         "probe.rkt"
+         "session.rkt"
+         "verdict.rkt")
 
 (provide jig-operations)
 
@@ -49,7 +55,7 @@
 
 ;; Keel handlers return an app-error, they never raise one. The message
 ;; is the English sentence of the stable key (the agent faces are
-;; English); `detail` carries the specifics — the path, the log lines.
+;; English); `detail` carries the specifics 鈥?the path, the log lines.
 (define (jig-failure e)
   (define key (exn:fail:jig-key e))
   (define detail (exn:fail:jig-detail e))
@@ -76,7 +82,9 @@
   '("err-arg" "err-path-missing" "err-ccs-missing" "err-ccs-service" "err-ccs-timeout"
     "err-ccs-session" "err-ccs-target" "err-ccs-launch" "err-internal"
     "err-iar-missing" "err-iar-settings" "err-iar-no-image" "err-iar-target" "err-keil-missing" "err-keil-target"
-    "err-probe-missing" "err-probe-target" "err-tool-missing"))
+    "err-probe-missing" "err-probe-target" "err-tool-missing"
+    "board-unknown" "board-locked" "board-fault"
+    "session-unknown" "session-closed"))
 
 ;; ---- helpers -------------------------------------------------------------------
 
@@ -87,6 +95,49 @@
 
 (define (option name type)
   (schema-parameter name (optional-type type)))
+
+(define (json-params-strings params)
+  (if (hash? params)
+      (for/hash ([(k v) (in-hash params)])
+        (values (if (symbol? k) (symbol->string k) (format "~a" k)) v))
+      (hash)))
+
+;; The parameters an operation declares; anything else is bookkeeping.
+(define (declared-parameters name)
+  (define op (lookup-operation jig-operations name))
+  (for/list ([p (in-list (schema-command-parameters (operation-command op)))])
+    (cons (schema-parameter-name p) (schema-parameter-type p))))
+
+(define (declared-parameter-names name)
+  (map car (declared-parameters name)))
+
+(define (unwrap-optional type)
+  (if (optional-type? type) (optional-type-element type) type))
+
+;; Session bindings and JSON params arrive as text while the operation
+;; declares Int64 or Bool; convert here instead of failing the call.
+(define (coerce-value type value)
+  (define t (unwrap-optional type))
+  (cond
+    [(not (scalar-type? t)) value]
+    [else
+     (case (scalar-type-name t)
+       [(Int64)
+        (cond [(exact-integer? value) value]
+              [(and (string? value) (string->number value) (exact? (string->number value))) (string->number value)]
+              [(and (string? value) (string->number value)) (inexact->exact (truncate (string->number value)))]
+              [else value])]
+       [(Float64)
+        (cond [(number? value) value]
+              [(and (string? value) (string->number value)) (string->number value)]
+              [else value])]
+       [(Bool)
+        (cond [(boolean? value) value]
+              [(and (string? value) (member value '("true" "#t" "1"))) #t]
+              [(and (string? value) (member value '("false" "#f" "0"))) #f]
+              [else value])]
+       [(String) (if (string? value) value (format "~a" value))]
+       [else value])]))
 
 ;; ---- handlers (one per operation; plain so the table stays readable) -----------
 
@@ -378,6 +429,195 @@
          (define wanted (max 1 (min 2000 (opt input "lines" 80))))
          (hash 'log path 'lines (take-right lines (min wanted (length lines)))))))
 
+;; ---- boards and sessions ------------------------------------------------------
+
+(define board-field-names
+  '("id" "label" "toolchain" "part" "probe" "serial" "power" "workspace" "ccxml" "project" "note"))
+
+(define (board-fields input)
+  (for/hash ([k (in-list board-field-names)])
+    (values (string->symbol k)
+            (let ([v (opt input k "")])
+              (cond [(path? v) (path->string v)]
+                    [(string? v) v]
+                    [else (format "~a" v)])))))
+
+;; `params` on the session operations is a JSON object in one string: the
+;; operation table takes typed parameters, and an agent has to be able to
+;; forward them without a second schema.
+(define (json-params text)
+  (cond
+    [(or (not (string? text)) (equal? (string-trim text) "")) (hash)]
+    [else
+     (define v (with-handlers ([exn:fail? (lambda (_)
+                                            (raise-jig-error 'err-arg "params must be a JSON object"))])
+                 (string->jsexpr text)))
+     (unless (hash? v) (raise-jig-error 'err-arg "params must be a JSON object"))
+     (for/hash ([(k x) (in-hash v)])
+       (values k (cond [(string? x) x] [(number? x) (format "~a" x)] [else (format "~a" x)])))]))
+
+(define (handler/board-add input)
+  (run (lambda () (board-add! (board-fields input)))))
+
+(define (handler/board-list input)
+  (run (lambda () (hash 'boards (board-list)))))
+
+(define (handler/board-remove input)
+  (run (lambda () (board-remove! (format "~a" (hash-ref input "id"))))))
+
+(define (handler/board-note input)
+  (run (lambda () (board-note! (format "~a" (hash-ref input "id")) (format "~a" (hash-ref input "text"))))))
+
+(define (handler/board-acquire input)
+  (run (lambda ()
+         (board-acquire! (format "~a" (hash-ref input "id"))
+                         (opt input "holder" "agent")
+                         (opt input "minutes" 45)
+                         (opt input "session" "")
+                         (opt input "kind" "agent")))))
+
+(define (handler/board-release input)
+  (run (lambda ()
+         (board-release! (format "~a" (hash-ref input "id")) (opt input "session" "")))))
+
+(define (handler/session-open input)
+  (run (lambda ()
+         (session-open! (let ([b (opt input "board" "")]) (if (path? b) (path->string b) b))
+                        (opt input "toolchain" "ccs")
+                        (opt input "holder" "agent")
+                        (json-params-strings (json-params (opt input "params" "")))
+                        (opt input "plan" "")))))
+
+(define (handler/session-list input)
+  (run (lambda ()
+         (hash 'sessions
+               (for/list ([s (in-list (session-list (max 1 (min 200 (opt input "limit" 20)))) )])
+                 (hash 'id (hash-ref s 'id)
+                       'board (hash-ref s 'board "")
+                       'toolchain (hash-ref s 'toolchain)
+                       'opened (hash-ref s 'opened "")
+                       'closed (hash-ref s 'closed "")
+                       'status (hash-ref s 'status "open")
+                       'plan (hash-ref s 'plan "")
+                       'summary (session-summary s)))))))
+
+(define (handler/session-show input)
+  (run (lambda ()
+         (define s (session-required (format "~a" (hash-ref input "session"))))
+         (define tail (max 1 (min 500 (opt input "actions" 50))))
+         (define actions (hash-ref s 'actions '()))
+         (hash 'session (hash 'id (hash-ref s 'id)
+                              'board (hash-ref s 'board "")
+                              'toolchain (hash-ref s 'toolchain)
+                              'holder (hash-ref s 'holder "")
+                              'opened (hash-ref s 'opened "")
+                              'closed (hash-ref s 'closed "")
+                              'status (hash-ref s 'status "open")
+                              'plan (hash-ref s 'plan "")
+                              'summary (session-summary s))
+               'bindings (session-bindings s)
+               'notes (hash-ref s 'notes '())
+               'actions (take-right actions (min tail (length actions)))
+               'path (path->string (session-path (hash-ref s 'id)))))))
+
+;; Keel handlers answer a value; a failed action is not an error of the
+;; call but a `verdict` in the archive, so the agent reads it from the
+;; action instead of from an exception.
+(define (op-summary v)
+  (cond
+    [(not (hash? v)) ""]
+    [(hash-has-key? v "errors")
+     (format "~a error(s), ~a warning(s)" (hash-ref v "errors") (hash-ref v "warnings" 0))]
+    [(hash-has-key? v "bytes") (format "~a byte(s)" (hash-ref v "bytes"))]
+    [(hash-has-key? v "pc") (format "~a at ~a" (hash-ref v "state" "") (hash-ref v "pc" ""))]
+    [(hash-has-key? v "state") (format "target ~a" (hash-ref v "state"))]
+    [(hash-has-key? v "sessions") (format "~a session(s)" (length (hash-ref v "sessions")))]
+    [(hash-has-key? v "breakpoint") (format "stopped at ~a" (hash-ref v "breakpoint"))]
+    [(hash-has-key? v "log") (format "log ~a" (hash-ref v "log"))]
+    [else ""]))
+
+(define (handler/session-act input)
+  (run (lambda ()
+         (define sid (format "~a" (hash-ref input "session")))
+         (define s (session-required sid))
+         (when (equal? (hash-ref s 'status) "closed")
+           (raise-jig-error 'session-closed sid))
+         (define opname (format "~a" (hash-ref input "op")))
+         (unless (hash-has-key? (operation-table-operations jig-operations) opname)
+           (raise-jig-error 'err-arg (format "unknown operation: ~a" opname)))
+         ;; `string->jsexpr` gives symbol keys; parameters are named by strings.
+         (define extra (json-params-strings (json-params (opt input "params" ""))))
+         (define bound (session-bindings s))
+         (define merged
+           (for/fold ([acc (hash)]) ([(k v) (in-hash bound)]) (hash-set acc k v)))
+         (define with-extra
+           (for/fold ([acc merged]) ([(k v) (in-hash extra)]) (hash-set acc k v)))
+         ;; One archive is one vendor session: an operation that asks for a
+         ;; `sessionId` gets the archive's id unless the caller named its own.
+         (define with-binding (if (hash-has-key? with-extra "sessionId") with-extra (hash-set with-extra "sessionId" sid)))
+         ;; Keel refuses parameters an operation never declared, and the
+         ;; session carries its own bookkeeping (`session`, `op`, ...), so only
+         ;; the declared names are handed to the operation.
+         (define final
+           (for/hash ([pair (in-list (declared-parameters opname))]
+                      #:when (hash-has-key? with-binding (car pair)))
+             (values (car pair) (coerce-value (cdr pair) (hash-ref with-binding (car pair))))))
+         (define started (current-inexact-milliseconds))
+         (define result (call-operation jig-operations opname final))
+         (define seconds (/ (- (current-inexact-milliseconds) started) 1000.0))
+         (define ok? (call-result-ok? result))
+         (define verdict
+           (if ok?
+               (ok-verdict (op-summary (call-result-value result)))
+               (fail-verdict (reason-of-error-code (app-error-code (call-result-value result)))
+                             (app-error-message (call-result-value result)))))
+         (define payload (if ok?
+                            (->app-value (call-result-value result))
+                            (app-error-data (call-result-value result))))
+         (define action (action-of opname final verdict seconds #f
+                                  (app-value->json-string (if (hash? payload) payload (hasheq "value" payload)))))
+         (define numbered (session-append-action! sid action))
+         (hash 'session sid
+               'action numbered
+               'verdict (hash-ref numbered 'verdict)
+               'reason (hash-ref numbered 'reason)
+               'message (hash-ref numbered 'message)
+               'next (hash-ref numbered 'next)
+               'seconds (hash-ref numbered 'seconds)
+               'result (if ok? (->app-value (call-result-value result)) (hasheq 'error (app-error-code (call-result-value result))))))))
+
+(define (handler/session-note input)
+  (run (lambda ()
+         (define anchors
+           (let ([a (opt input "anchors" "")])
+             (if (string? a)
+                 (filter non-empty-string? (map string-trim (string-split a ",")))
+                 '())))
+         (session-note! (format "~a" (hash-ref input "session"))
+                        (format "~a" (hash-ref input "text"))
+                        (opt input "author" "person")
+                        anchors))))
+
+(define (handler/session-close input)
+  (run (lambda ()
+         (session-close! (format "~a" (hash-ref input "session"))
+                         (opt input "note" "")))))
+
+(define (handler/session-diff input)
+  (run (lambda ()
+         (hash 'a (format "~a" (hash-ref input "a"))
+               'b (format "~a" (hash-ref input "b"))
+               'rows (session-diff (format "~a" (hash-ref input "a"))
+                                   (format "~a" (hash-ref input "b")))))))
+
+(define (handler/evidence-show input)
+  (run (lambda ()
+         (define id (format "~a" (hash-ref input "id")))
+         (define path (build-path (current-data-dir) "evidence" (format "~a.json" id)))
+         (unless (file-exists? path)
+           (raise-jig-error 'err-path-missing (path->string path)))
+         (hash 'id id 'path (path->string path) 'payload (file->string path)))))
+
 ;; ---- operation table ------------------------------------------------------------
 
 ;; The operations whose runs are kept in the history: everything that
@@ -536,7 +776,7 @@
         "Debug the image of an IAR project (.ewp) in one C-SPY session, with the project's own debug settings (probe, interface, flash loader), and run steps in it: steps is a text of semicolon separated commands - \"run <location>\" (run to a function, file:line or address), \"go [seconds]\", \"step over|into|out\", \"halt\", \"break <location>\", \"remove <id>\", \"breakpoints\", \"eval <expression>\", \"locals\", \"stack [depth]\", \"registers\", \"memory <address> [bytes]\", \"terminal\" (what the program wrote), \"state\". The answer has one entry per step (ok? and result, or the error text) and the state the target ended in. The session ends with the call and releases the probe; a failed step does not stop the steps after it."
         'write handler/iar-debug)
     (op 'keil_status '()
-        "State of Keil µVision on this computer: install root and whether UV4.exe exists. µVision exists on Windows only."
+        "State of Keil 碌Vision on this computer: install root and whether UV4.exe exists. 碌Vision exists on Windows only."
         'read handler/keil-status)
     (op 'keil_targets (list (schema-parameter 'project String))
         "List the target names of a Keil project (.uvprojx/.uvproj), in project order; keil_build and keil_flash take them as target."
@@ -601,5 +841,70 @@
         'read handler/history-list)
     (op 'log_tail (list (schema-parameter 'path String) (option 'lines Int64))
         "The last N lines (80 by default) of a log file a build, flash or history record names."
-        'read handler/log-tail))
+        'read handler/log-tail)
+    (op 'board_list '()
+        "The boards on this bench, with identity (part, probe, serial port, power channel), state (free, held, fault), the holder and the lease left, and the last session with its verdict. Call this first: a board is held by one session at a time, so two agents never share one."
+        'read handler/board-list)
+    (op 'board_add (list (option 'id String)
+                         (schema-parameter 'label String)
+                         (option 'toolchain String)
+                         (option 'part String)
+                         (option 'probe String)
+                         (option 'serial String)
+                         (option 'power String)
+                         (option 'workspace String)
+                         (option 'ccxml String)
+                         (option 'project String)
+                         (option 'note String))
+        "Declare a board: label is what a person calls it (\"LP-AM261 on the left bench\"); id defaults to a slug of the label. part is the target part, probe its debug probe, serial the UART port, power the supply channel. workspace/ccxml/project are the defaults a session on this board starts with."
+        'write handler/board-add)
+    (op 'board_remove (list (schema-parameter 'id String))
+        "Remove a board from the bench. A held board is not removed; release it first."
+        'write handler/board-remove)
+    (op 'board_note (list (schema-parameter 'id String) (schema-parameter 'text String))
+        "Add one line to a board's note - what the bench knows about this one (\"second boot stage needs the FPGA configured first\"). Notes are appended and never replaced."
+        'write handler/board-note)
+    (op 'board_acquire (list (schema-parameter 'id String)
+                             (option 'holder String)
+                             (option 'minutes Int64)
+                             (option 'session String)
+                             (option 'kind String))
+        "Hold a board for one holder: answers the board with its lease. A board already held by someone else answers board.locked and names the holder. The lease expires, so a dead process never leaves a board stuck."
+        'write handler/board-acquire)
+    (op 'board_release (list (schema-parameter 'id String) (option 'session String))
+        "Release a board. When session is given, it is refused if another session holds it."
+        'write handler/board-release)
+    (op 'session_open (list (option 'board String)
+                            (option 'toolchain String)
+                            (option 'holder String)
+                            (option 'params String)
+                            (option 'plan String))
+        "Open a session on a board: it holds the board (when board is given), remembers the bindings (params, a JSON object such as {\"sessionId\":\"1\",\"coreId\":\"0\"}), and writes the archive. Every later action goes through session_act, so the agent stops carrying session ids and core ids itself."
+        'write handler/session-open)
+    (op 'session_act (list (schema-parameter 'session String)
+                           (schema-parameter 'op String)
+                           (option 'params String))
+        "Run one operation inside a session and record it in the archive: verdict, reason, duration and evidence. Missing parameters are filled from the session's bindings. A failed operation is not an error of this call - read the action's verdict. Example: session=s-..., op=ccs_read_memory, params={\"address\":\"0x60080000\",\"bytes\":\"64\"}."
+        'write handler/session-act)
+    (op 'session_list (list (option 'limit Int64))
+        "The sessions archived on this computer, newest first, each with its counts (ok, fail, unknown) and total duration."
+        'read handler/session-list)
+    (op 'session_show (list (schema-parameter 'session String) (option 'actions Int64))
+        "One archived session: bindings, counts, notes, and the last N actions with their verdicts, reasons, evidence ids and durations. Read this instead of re-running a board: it is the same run, without the hardware."
+        'read handler/session-show)
+    (op 'session_note (list (schema-parameter 'session String)
+                            (schema-parameter 'text String)
+                            (option 'author String)
+                            (option 'anchors String))
+        "Attach a conclusion to a session. anchors is a comma separated list of action numbers or evidence ids the conclusion rests on; a note without anchors is shown as unknown, never as a finding."
+        'write handler/session-note)
+    (op 'session_close (list (schema-parameter 'session String) (option 'note String))
+        "Close a session: stamp it, count the actions, release the board."
+        'write handler/session-close)
+    (op 'session_diff (list (schema-parameter 'a String) (schema-parameter 'b String))
+        "Compare two archived sessions of the same board action by action: same index and operation line up, changed verdicts and reasons are flagged. Use it for \"this boot took 7 s, that one 26 min\"."
+        'read handler/session-diff)
+    (op 'evidence_show (list (schema-parameter 'id String))
+        "The stored evidence behind an action: the operation's full answer, kept by id and readable without the board."
+        'read handler/evidence-show))
    (make-app-schema "jig" 1 #:records '())))

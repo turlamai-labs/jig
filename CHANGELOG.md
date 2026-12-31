@@ -8,6 +8,55 @@ semver.
 
 ### Added
 
+- **The bench, as code (2026-12-31).** The three objects the new definition
+  rests on now exist in the engine and the window: `shared/engine/verdict.rkt`
+  (ok / fail / unknown, a closed set of reason keys such as `tool.missing`,
+  and the `next` sentence that says what would settle an unknown),
+  `shared/engine/board.rkt` (boards.sexp, one holder at a time, a lease that
+  expires instead of blocking forever, the last run that touched the board),
+  and `shared/engine/session.rkt` (one line per action in
+  `sessions/<id>.sexp`, evidence stored by content, notes with anchors, a
+  diff between two runs). Fourteen operations join the table, so the CLI,
+  the MCP server and the window all reach them: `board_list`,
+  `board_add`, `board_note`, `board_acquire`, `board_release`,
+  `board_remove`, `session_open`, `session_list`, `session_show`,
+  `session_act`, `session_note`, `session_close`, `session_diff`,
+  `evidence_show`. `session_act` runs any operation of the table inside a
+  run and records the verdict instead of raising, which is what makes a
+  failed flash an archived fact rather than a lost error. `tests/bench-test.rkt`
+  (71 assertions) and a new verify gate cover the loop add board → open run
+  → two actions with opposite verdicts → anchored note → close → read back.
+
+- **Three-column surface** (`public/index.html`, `public/bench.css`,
+  `public/app.js`): boards, the timeline of one run, and the agent's column,
+  rebuilt to the taste rules in `design/DESIGN.md`. Every state the window
+  shows comes from `api/op`; a row carries time, operation, verdict chip,
+  duration and the result sentence, and opens to show the stable reason,
+  what would settle it, the evidence ids and the equivalent `jig … --flag`
+  call. A closed run reads back with no board attached. The old
+  per-toolchain panel and its string table are gone.
+
+### Changed
+
+- `run-operation` re-keys a route body to string keys before validating it,
+  so a page call means the same thing as the CLI call (a JSON object carries
+  symbol keys, the operation table names its parameters with strings; before
+  this, `session_list` from the window failed with `invalid-args` while the
+  same call on the command line worked).
+
+- **Product definition reset (2026-12-31).** Jig is no longer described
+  as an operation layer over vendor debug services; it is the environment
+  layer of an embedded ADE, built on three first-class objects — board,
+  session, evidence — with a three-state `verdict` and a stable `reason`
+  contract on every action. `docs/PRODUCT.md` rewritten, `docs/ADE.md`
+  added (the failure modes that retired the old framing, measured on this
+  bench), `design/DESIGN.md` now carries the surface taste and the
+  three-column layout, `AGENTS.md` invariants follow. Code migration is
+  tracked in the issues that this change opened; the operation table still
+  exposes the old vendor verbs until the bench slice lands.
+
+### Added
+
 - **CCS run control** (`shared/engine/ccs.rkt`, `shared/engine/ops.rkt`):
   the remaining debug-service verbs behind one table — `ccs_resume`
   (returns when the target halts again), `ccs_pause`, `ccs_step`

@@ -1,29 +1,43 @@
 # Jig
 
-One operation set to build, flash, attach to and inspect a target through
-the vendor tools you already have — Code Composer Studio, IAR Embedded
-Workbench and Keil MDK today, probe tools next. Jig sits on top of the
-vendors' own debug services; it is not an agent, not a debugger and not
-an ECU flasher.
+The environment layer of an embedded ADE — the bench between your own
+agent and a live target. You keep the agent you already trust (Claude
+Code, Codex, anything that speaks CLI or MCP); Jig keeps what that agent
+cannot: the board, the session and the evidence. It is not an agent, not
+an editor and not an ECU flasher.
 
 ## Why Jig?
 
-An AI agent that has to drive a vendor IDE through the GUI gets stuck:
-the click paths are opaque, the errors are buried in the IDE log and
-nothing is reproducible. Jig gives agents (and people) one table of
-operations — `ccs_build`, `ccs_flash`, `ccs_debug_launch`,
-`ccs_read_memory`, `iar_build`, `iar_flash`, `keil_build`, `keil_flash`,
-… — that calls the vendor toolchain the way the IDE does, and returns
-the real reason when something fails: the vendor's own output and the
-IDE log lines written during the attempt, not a timeout.
+An agent that has to drive a vendor IDE through the GUI gets stuck: the
+click paths are opaque, the errors are buried in the IDE log and nothing
+is reproducible. The current industry answer — wrap the vendor debugger
+in an MCP server and hand the agent a list of tools — demos well and
+fails in the afternoon: the answer is four thousand lines of vendor
+output, a failure has no stable name, the target keeps state nobody
+wrote down, and the next attempt starts from zero. `docs/ADE.md` lists
+those failures as measured on this bench.
 
-- **Agent-native.** Every operation is available headless from the
-  command line and as an MCP server over stdio, generated from the same
-  operation table (`shared/engine/ops.rkt`) the desktop app uses.
-- **Vendor-neutral.** The tool table says which toolchains exist on which
-  systems and whether each one is installed here; CCS, IAR and Keil have
-  adapters today (see `docs/TOOLCHAIN-HOSTS.md` and `docs/PRODUCT.md`).
-- **Evidence over guesses.** Failures carry the vendor's own output.
+Jig keeps the three things a tool list does not have:
+
+- **Boards.** A board is a target plus its probe, serial port and power
+  channel, with an identity and a holder. Two agents on one board corrupt
+  each other; a lock with a lease makes that impossible.
+- **Sessions.** One run of a target, open to close, archived to disk:
+  actions, verdicts, evidence, timings. Replayable, diffable, and handed
+  to the agent instead of the board.
+- **Evidence.** Log lines, register and memory snapshots, stack,
+  variables, serial output, durations — stored once, referenced by id.
+  Every conclusion on screen points at one.
+
+Behind them, one contract: every action answers with `ok` / `fail` /
+`unknown` and a stable `reason` key, never a guess parsed out of vendor
+text.
+
+- **Agent-neutral.** Jig implements no agent and holds no key. Every
+  operation is a CLI command and an MCP tool generated from the same
+  table (`shared/engine/ops.rkt`) the desktop app uses.
+- **Vendor tools as they are.** CCS, IAR and Keil adapters call the
+  vendor toolchain the way the IDE does (see `docs/TOOLCHAIN-HOSTS.md`).
 - **Local by design.** Nothing leaves the machine; no account, no cloud.
 
 ## Status
@@ -32,10 +46,11 @@ Three adapters: Code Composer Studio (tools, headless build, flash through
 UniFlash's `dslite`, debug sessions through the IDE's MCP service, memory
 reads), IAR Embedded Workbench (`iarbuild` builds, `cspybat` downloads
 and memory reads with the project's own debug settings) and Keil MDK
-(`UV4.exe` build, rebuild, download, target list). The desktop workbench
-drives all three. macOS, Windows and Linux desktops are declared; the
-agent entry points run wherever Racket and the vendor tools run (µVision
-exists on Windows only).
+(`UV4.exe` build, rebuild, download, target list). The bench drives all
+three through one operation table, and gives every action a verdict and an
+archive. macOS, Windows and Linux desktops are declared; the agent entry
+points run wherever Racket and the vendor tools run (µVision exists on
+Windows only).
 
 What the CCS debug service does not do yet (CCS 21.0, seen against a
 live XDS110 session on AM261x): a breakpoint set through it is listed

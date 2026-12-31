@@ -1,4 +1,4 @@
-#lang racket/base
+﻿#lang racket/base
 
 ;; Agent entry point contract: the operation table is the whole agent
 ;; surface. The command line and the MCP server are generated from it, so
@@ -32,17 +32,21 @@
 ;; ---- table ------------------------------------------------------------------
 
 (check-equal? (operation-table-names jig-operations)
-              '("ccs_breakpoint_remove" "ccs_breakpoint_set" "ccs_breakpoints" "ccs_breakpoints_clear"
+              '("board_acquire" "board_add" "board_list" "board_note" "board_release" "board_remove"
+                "ccs_breakpoint_remove" "ccs_breakpoint_set" "ccs_breakpoints" "ccs_breakpoints_clear"
                 "ccs_build" "ccs_connect" "ccs_cores" "ccs_debug_launch" "ccs_disconnect"
                 "ccs_evaluate" "ccs_flash" "ccs_load" "ccs_log_tail" "ccs_output" "ccs_pause"
                 "ccs_read_memory" "ccs_reset" "ccs_restart" "ccs_resume" "ccs_sessions" "ccs_stack"
                 "ccs_state" "ccs_status" "ccs_step" "ccs_terminate" "ccs_variables"
                 "csolution_build" "csolution_status" "csolution_targets"
+                "evidence_show"
                 "history_list"
                 "iar_build" "iar_debug" "iar_flash" "iar_read_memory" "iar_run" "iar_status"
                 "jlink_flash" "jlink_read_memory" "jlink_status"
                 "keil_build" "keil_flash" "keil_status" "keil_targets"
-                "log_tail" "openocd_flash" "openocd_status" "pyocd_flash" "tools_list"))
+                "log_tail" "openocd_flash" "openocd_status" "pyocd_flash"
+                "session_act" "session_close" "session_diff" "session_list" "session_note"
+                "session_open" "session_show" "tools_list"))
 
 ;; Every operation is described and declares its permission.
 (for ([name (in-list (operation-table-names jig-operations))])
@@ -89,7 +93,7 @@
 
 ;; Target operations fail on their arguments before touching a tool:
 ;; a path that does not exist is reported, never passed to the vendor.
-;; On a machine without CCS the missing tool is reported first — both
+;; On a machine without CCS the missing tool is reported first 鈥?both
 ;; are stable answers; the call never reaches a vendor tool either way.
 (define (argument-error? name input)
   (check-not-false (member (error-code name input) '("err-path-missing" "err-ccs-missing"))
@@ -147,7 +151,7 @@
 (define listing (cli "--help"))
 (check-equal? (car listing) 0)
 (check-equal? (hash-ref (cdr listing) 'program) "jig")
-(check-equal? (length (hash-ref (cdr listing) 'operations)) 48)
+(check-equal? (length (hash-ref (cdr listing) 'operations)) 62)
 
 ;; ---- MCP: the real server over pipes ---------------------------------------
 
@@ -188,7 +192,7 @@
 (send! (hasheq 'jsonrpc "2.0" 'method "notifications/initialized" 'params (hasheq)))
 
 (define listed (request "tools/list" (hasheq)))
-(check-equal? (length (hash-ref (hash-ref listed 'result) 'tools)) 48)
+(check-equal? (length (hash-ref (hash-ref listed 'result) 'tools)) 62)
 
 ;; The same answer the CLI gives: tools discovered on this computer.
 (define via-mcp (string->jsexpr (result-text (request "tools/call"

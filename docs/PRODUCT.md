@@ -1,75 +1,80 @@
 # Jig — product definition
 
-Decision record: https://github.com/turlamai-labs/jig/issues/1
+Decision record: https://github.com/turlamai-labs/jig/issues/1 (the
+"operation layer over vendor debug services" framing is retired; the
+failure modes that retired it are in `docs/ADE.md`).
 
-## The problem
+## The gap
 
-Agents and engineers who work on embedded targets already have the vendor
-tools: Code Composer Studio, IAR Embedded Workbench, Keil MDK, J-Link,
-OpenOCD. What they lack is a way to *drive* them without sitting in the
-IDE: build this project, flash that image, attach to the target, read
-that memory — and, when something fails, to be told why by the tool
-that failed. Driving the IDE through its GUI is slow, opaque and
-unreproducible; the errors end up in a log nobody reads.
+Every other part of embedded work has an agent story now: writing
+drivers, reading a datasheet, generating pinmux. Getting the agent
+**onto the board** is where it falls apart. The industry answer so far
+is to wrap the vendor debugger in an MCP server and hand the agent a
+list of tools — flash this, read that address, set this breakpoint. It
+demos well and fails in the afternoon: the tool answers with four
+thousand lines of vendor output, a failure has no stable name, the
+target keeps state nobody wrote down, and the next attempt starts from
+zero. Measured on this bench, see `docs/ADE.md`.
 
 ## What Jig is
 
-A scheduling layer over the vendors' own debug services. Jig does not
-re-implement any toolchain: it calls the headless launcher the IDE uses
-(`ccs-server-cli`), the standalone flash loader (`dslite`), and the IDE's
-debug service (MCP over HTTP in CCS) and returns their answers as data.
+The **environment layer of an embedded ADE** — the thing between a
+person's own agent and a live target.
 
-Jig is **not** an agent (Claude Code and friends are the agent layer),
-**not** a debugger (it attaches the vendor debugger and reads through
-it), **not** an ECU flasher (FBL/OTA flashing belongs to Crucible).
+Jig does not implement an agent. The user brings Claude Code, Codex, or
+whatever they already trust; Jig gives that agent a bench to work on:
+boards that are identified and reserved, sessions that keep their state,
+and evidence that outlives the run.
+
+Three objects are first-class; everything else is plumbing.
+
+| Object | What it is | Why it must be first-class |
+| --- | --- | --- |
+| **Board** | a target plus its probe, its serial port and optionally its power channel | the board is the scarce resource and cannot be cloned; two agents on one board corrupt each other |
+| **Session** | one run of a target, open to close: ordered actions, each with its evidence | the loop is slow and not reproducible; without a record every attempt is a guess |
+| **Evidence** | what the target or the vendor tool actually said — log lines, register and memory snapshots, stack, variables, serial output, timings | a claim with no anchor is not allowed on the surface |
+
+A **Plan** — the agent's intent and its acceptance condition — sits
+above a session. Jig stores it and shows it; it does not author it.
 
 ## Deliveries
 
-| Delivery | Stack | Status |
+| Delivery | Stack | Role |
 | --- | --- | --- |
-| Desktop app, Windows x64 / macOS arm64 / Linux x64 | Glaze line, native WebView | first-slice window |
-| CLI | Keel operation table + `keel/cli` | available |
-| MCP server (stdio) | same operation table + `mcp-stdio` | available |
+| Desktop app, Windows / macOS / Linux | Glaze, native WebView (`main.rkt`, `public/`) | the bench: boards, timeline, agent |
+| CLI | Keel table (`app/cli.rkt`) | one command per operation, for agents and CI |
+| MCP server (stdio) | the same table (`app/mcp.rkt`) | for agents that speak MCP |
 
-The operation table (`shared/engine/ops.rkt`) is the contract; each
-delivery is a thin adapter over it.
+All three read one session contract. The app adds no capability the CLI
+lacks, and every control on screen can print the command it just ran.
+
+## Non-goals
+
+- **Not an agent runtime.** No model, no prompt, no key. Troupe is the
+  agent hub; Jig is the bench.
+- **Not an editor.** The IDE stays where it is: Jig drives it, or
+  replaces its debug pane and nothing else.
+- **Not a compiler.** It calls the vendor's build.
+- **Not an ECU flasher** (Crucible) and **not a calibration tool**
+  (Vernier).
+
+## The name
+
+`Jig` stays. A jig holds a workpiece and makes the next cut land in the
+same place; that is the product — a fixture for a live target, so a run
+can be repeated and compared instead of hoped for.
 
 ## Slices
 
-1. **CCS slice (current).** Tool discovery on this computer; CCS status
-   (install, headless build, flash loader, debug service, IDE log);
-   headless build; flash; debug session launch; sessions, cores,
-   connect, target state, memory read, disconnect, terminate. Failures
-   carry the IDE log lines written during the attempt.
-2. **Workbench.** Delivered as one panel per toolchain over the same
-   operations (build, flash, attach, memory); the target view with a
-   build/flash history and the prototype round remain open.
-3. **IAR adapter.** Delivered: `iar_*` over `iarbuild`/`cspybat`. A real
-   project builds headless (incremental build, 0 errors); the download and
-   the run-to-breakpoint session reach cspybat, which stops at the probe
-   it cannot find. The macro language of the run and memory sessions
-   (setup, `__setCodeBreak`, the stop callback, `__abortLaunch`) was
-   checked on IAR's simulator; the success paths on a board are open.
-   **Keil** has an adapter (`keil_*` over `UV4.exe`, tested against a
-   fake process) but is deferred until a project needs it; `csolution`
-   (MDK v6 / CMSIS-Toolbox) has an adapter (`csolution_*` over `cbuild`,
-   `pyocd_flash` over pyOCD) tested against a fake process; neither tool
-   is installed here yet. CCS and IAR come first.
-4. **Probe tools** (J-Link, OpenOCD) for targets that have no vendor
-   IDE. Delivered: `jlink_*` (flash, memory read) and `openocd_*`
-   (flash) as single process runs; tested against a fake process, the
-   real J-Link Commander is installed here but no probe is attached.
+1. **Bench.** Board inventory and reservation, session archive on disk,
+   timeline in the app, `verdict` contract on every action. CCS is the
+   first toolchain because it is the only one measured on a real board
+   here; IAR follows on the same contract.
+2. **Replay.** Open an archived session, scrub it, diff two runs, and
+   hand an agent the archive instead of the board.
+3. **Plan and review.** Acceptance conditions on a plan, evidence
+   anchors from a conclusion back to the run, and a review view for the
+   person signing off.
 
-## Measured against
-
-- Every operation answers on this machine without the IDE open when the
-  operation does not need the IDE; when it does, the error names what to
-  do (open the IDE on that workspace, enable the AI integration once).
-- A failing launch reports the IDE log line that explains it.
-- Unit tests need no probe or board; real-hardware evidence is recorded
-  when a bench is attached.
-
-## Commercialization
-
-Decided separately in `PORTFOLIO.md`. Until then the product is built
-quality-first with no paid gates.
+Breadth comes last: a toolchain is added when it has a board and a
+session, not when it has an adapter.
