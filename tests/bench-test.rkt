@@ -324,6 +324,25 @@
   (check-true (string-contains? table-md "·"))
   (check-equal? (error-code "session_export" (hash "session" "s-no-such-run")) "session-unknown")
 
+  ;; ---- a stray run can be taken back ---------------------------------------
+
+  ;; A run being written into cannot vanish under the agent; a signed run
+  ;; cannot vanish at all. What is left - closed and unsigned - can go.
+  (define stray (ok-value "session_open" (hash "holder" "person")))
+  (define stray-id (hash-ref stray "id"))
+  (check-equal? (error-code "session_remove" (hash "session" stray-id)) "session-open")
+  (ok-value "session_act" (hash "session" stray-id "op" "tools_list"))
+  (ok-value "session_close" (hash "session" stray-id "decision" "undecided"))
+  (define stray-path (string->path (hash-ref stray "path")))
+  (check-true (file-exists? stray-path))
+  (check-equal? (hash-ref (ok-value "session_remove" (hash "session" stray-id)) "removed") #t)
+  (check-false (file-exists? stray-path))
+  (check-equal? (error-code "session_show" (hash "session" stray-id)) "session-unknown")
+  (define listed (hash-ref (ok-value "session_list" (hash)) "sessions"))
+  (check-false (for/or ([s (in-list listed)]) (equal? (hash-ref s "id") stray-id)))
+  (check-equal? (error-code "session_remove" (hash "session" signed-id)) "session-sealed")
+  (check-equal? (error-code "session_remove" (hash "session" "s-no-such-run")) "session-unknown")
+
   ;; A timeout is unknown, not fail: the deadline ran out, the target did not
   ;; answer the question.
   (check-equal? (verdict-label (verdict-of-error-code "err-ccs-timeout" "waited")) "unknown")

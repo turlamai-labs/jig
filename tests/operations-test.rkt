@@ -46,7 +46,7 @@
                 "keil_build" "keil_flash" "keil_status" "keil_targets"
                 "log_tail" "openocd_flash" "openocd_status" "pyocd_flash"
                 "session_act" "session_close" "session_diff" "session_export" "session_focus" "session_list"
-                "session_note" "session_open" "session_show" "session_sign" "tools_list"))
+                "session_note" "session_open" "session_remove" "session_show" "session_sign" "tools_list"))
 
 ;; Every operation is described and declares its permission.
 (for ([name (in-list (operation-table-names jig-operations))])
@@ -151,7 +151,7 @@
 (define listing (cli "--help"))
 (check-equal? (car listing) 0)
 (check-equal? (hash-ref (cdr listing) 'program) "jig")
-(check-equal? (length (hash-ref (cdr listing) 'operations)) 65)
+(check-equal? (length (hash-ref (cdr listing) 'operations)) 66)
 
 ;; ---- MCP: the real server over pipes ---------------------------------------
 
@@ -192,7 +192,7 @@
 (send! (hasheq 'jsonrpc "2.0" 'method "notifications/initialized" 'params (hasheq)))
 
 (define listed (request "tools/list" (hasheq)))
-(check-equal? (length (hash-ref (hash-ref listed 'result) 'tools)) 65)
+(check-equal? (length (hash-ref (hash-ref listed 'result) 'tools)) 66)
 
 ;; The same answer the CLI gives: tools discovered on this computer.
 (define via-mcp (string->jsexpr (result-text (request "tools/call"

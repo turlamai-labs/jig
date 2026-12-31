@@ -232,6 +232,19 @@
                                                          (build-path (find-system-path 'temp-dir)
                                                                      "verify-bench-export.md"))))]
                         [md (file->string (string->path (hash-ref export 'path)))]
+                        ;; A stray run: it cannot be removed while open, and once
+                        ;; closed it leaves the picker. A signed run never does.
+                        [stray (op-result "session_open" (hash "holder" "verify"))]
+                        [stray-id (hash-ref stray 'id)]
+                        [stray-file (hash-ref stray 'path)]
+                        [stray-open (op-error-code "session_remove" (hash "session" stray-id))]
+                        [_stray-act (op-result "session_act"
+                                               (hash "session" stray-id "op" "tools_list"))]
+                        [_stray-close (op-result "session_close"
+                                                 (hash "session" stray-id "decision" "undecided"))]
+                        [stray-removed (op-result "session_remove" (hash "session" stray-id))]
+                        [stray-gone (op-error-code "session_show" (hash "session" stray-id))]
+                        [sealed-remove (op-error-code "session_remove" (hash "session" sid))]
                         [boards (op-result "board_list" (hash))]
                         [rows (hash-ref closed 'summary)]
                         [drows (hash-ref diff 'rows)]
@@ -286,6 +299,11 @@
                         (string-contains? md "- signed: AGREED by reviewer")
                         (string-contains? md "the evidence carries the claim")
                         (string-contains? md (format "jig session_show session=~a" sid))
+                        (equal? "session-open" stray-open)
+                        (eq? #t (hash-ref stray-removed 'removed))
+                        (not (file-exists? (string->path stray-file)))
+                        (equal? "session-unknown" stray-gone)
+                        (equal? "session-sealed" sealed-remove)
                         freed?))))
              (trace "[verify] gate8 bench=~a" bench-ok?)
 

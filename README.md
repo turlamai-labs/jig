@@ -34,7 +34,8 @@ Jig keeps the three things a tool list does not have:
   and either answer seals it. The sealed run exports as one Markdown file
   (`session_export`), so the review, the ticket or the next engineer gets the
   plan, the actions, the verdicts and the commands to replay them, without
-  installing Jig.
+  installing Jig. A run opened by mistake can be removed from the picker while
+  it is closed and unsigned; a signed run leaves only as that file.
 - **Evidence.** Log lines, register and memory snapshots, stack,
   variables, serial output, durations — stored once, referenced by id.
   Every conclusion on screen points at one.

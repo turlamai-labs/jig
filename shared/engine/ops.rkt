@@ -663,6 +663,10 @@
                         (opt input "note" "")
                         (opt input "answer" "agreed")))))
 
+(define (handler/session-remove input)
+  (run (lambda ()
+         (session-remove! (format "~a" (hash-ref input "session"))))))
+
 (define (handler/session-export input)
   (run (lambda ()
          (session-export! (format "~a" (hash-ref input "session"))
@@ -1028,6 +1032,9 @@
                             (option 'answer String))
         "A second person signs a closed run: answer agreed or disputed, with a note. Either answer seals the archive - a signed run takes no further action, note or close - and the signer must be someone other than the person who closed it. This is the review step: the runner judges, someone else makes it final."
         'write handler/session-sign)
+    (op 'session_remove (list (schema-parameter 'session String))
+        "Delete one archived session file. Only a closed, unsigned run can be removed: an open run is being written into (session.open), and a signed run is final (session.sealed) - export it instead. Use this for a run opened on the wrong board or abandoned a minute in, so the picker stays readable. Evidence is kept: it is content addressed and another run may cite it."
+        'write handler/session-remove)
     (op 'session_export (list (schema-parameter 'session String) (option 'path String))
         "Write one archived session as a Markdown file: target, plan, acceptance condition, decision, sign-off, every action with its verdict, reason, duration and evidence ids, the conclusions with their anchors, and the exact commands to replay it. Readable without Jig, so it can be attached to a ticket or mailed. path defaults to exports/<session>.md under the data root. A signed run exports like any other; the seal stops edits, not copies."
         'read handler/session-export)

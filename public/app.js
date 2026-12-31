@@ -318,6 +318,7 @@ function closeWith(decision) {
 function selectSession(id) {
   DIFF = null;
   $('exportPath').textContent = '';
+  $('removePath').textContent = '';
   if (!id) { CURRENT = null; renderSession(); return Promise.resolve(); }
   return op('session_show', { session: id }).then(function (r) {
     CURRENT = r;
@@ -395,6 +396,9 @@ function renderSession() {
   $('sessionCloseBtn').disabled = !open;
   $('noteBtn').disabled = !CURRENT;
   $('exportBtn').disabled = !CURRENT;
+  // Only a closed, unsigned run can be taken back: an open one is being
+  // written into, and a signed one is final.
+  $('removeBtn').disabled = !CURRENT || CURRENT.session.status === 'open' || !!CURRENT.session.sealed;
   renderDiffPicker();
   $('diffNote').hidden = !DIFF;
 
@@ -546,6 +550,31 @@ function exportRun() {
   }).catch(function () {}).then(function () {
     $('exportBtn').disabled = !CURRENT;
   });
+}
+
+// A stray run leaves the picker. The dialog says what goes and what stays: the
+// file is deleted, the evidence is not, because another run may cite it.
+function openRemoveDialog() {
+  if (!CURRENT) return;
+  $('removeTitle').textContent = t('bench-remove-title');
+  $('removeBody').textContent = t('bench-remove-body');
+  $('removePath').textContent = CURRENT.path || '';
+  $('removePath').title = CURRENT.path || '';
+  $('removeDialog').showModal();
+}
+
+function removeRun() {
+  if (!CURRENT) return;
+  var id = CURRENT.session.id;
+  op('session_remove', { session: id }).then(function () {
+    $('removeDialog').close();
+    CURRENT = null;
+    DIFF = null;
+    return loadSessions();
+  }).then(function () {
+    renderSession();
+    if (!CURRENT && SESSIONS.length) return selectSession(SESSIONS[0].id);
+  }).catch(function () {});
 }
 
 function signWith(answer) {
@@ -802,6 +831,10 @@ function applyStrings() {
   $('agentEmpty').textContent = t('bench-agent-empty');
   $('exportBtn').textContent = t('bench-export');
   $('exportBtn').title = t('bench-export-hint');
+  $('removeBtn').textContent = t('bench-remove');
+  $('removeBtn').title = t('bench-remove-hint');
+  $('removeConfirmBtn').textContent = t('bench-remove-confirm');
+  $('removeCancelBtn').textContent = t('bench-remove-cancel');
   $('lblCloseNote').textContent = t('bench-close-note');
   $('closeMetBtn').textContent = t('bench-close-met');
   $('closeNotMetBtn').textContent = t('bench-close-not-met');
@@ -860,6 +893,8 @@ function boot() {
   $('actBtn').addEventListener('click', runAction);
   $('noteBtn').addEventListener('click', addNote);
   $('exportBtn').addEventListener('click', exportRun);
+  $('removeBtn').addEventListener('click', openRemoveDialog);
+  $('removeConfirmBtn').addEventListener('click', removeRun);
   $('refreshBtn').addEventListener('click', function () {
     loadBoards(); loadSessions();
     if (CURRENT) selectSession(CURRENT.session.id);
