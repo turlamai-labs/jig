@@ -24,7 +24,10 @@ Jig keeps the three things a tool list does not have:
   each other; a lock with a lease makes that impossible.
 - **Sessions.** One run of a target, open to close, archived to disk:
   actions, verdicts, evidence, timings. Replayable, diffable, and handed
-  to the agent instead of the board.
+  to the agent instead of the board. A run declares what would make it met
+  before the first action and cannot close without answering that — met,
+  not-met or undecided — because a run that quietly ends is a guess with a
+  timestamp.
 - **Evidence.** Log lines, register and memory snapshots, stack,
   variables, serial output, durations — stored once, referenced by id.
   Every conclusion on screen points at one.

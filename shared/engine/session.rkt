@@ -111,6 +111,12 @@
         (list 'closed (hash-ref s 'closed ""))
         (list 'status (hash-ref s 'status "open"))
         (list 'plan (hash-ref s 'plan ""))
+        ;; The condition the run is judged against, and the judgement itself
+        ;; (met, not-met, undecided). A run that declares one cannot be closed
+        ;; without answering it (session-close!).
+        (list 'acceptance (hash-ref s 'acceptance ""))
+        (list 'decision (hash-ref s 'decision ""))
+        (list 'closedBy (hash-ref s 'closedBy ""))
         ;; `bindings` holds pairs and a lone pair reads back like the field
         ;; itself, so its value is always one list of pairs.
         (list 'bindings (for/list ([(k v) (in-hash (hash-ref s 'bindings (hash)))])
@@ -140,6 +146,9 @@
         'closed (hash-ref f 'closed "")
         'status (hash-ref f 'status "open")
         'plan (hash-ref f 'plan "")
+        'acceptance (let ([a (hash-ref f 'acceptance "")]) (if (string? a) a ""))
+        'decision (let ([d (hash-ref f 'decision "")]) (if (string? d) d ""))
+        'closedBy (let ([c (hash-ref f 'closedBy "")]) (if (string? c) c ""))
         'bindings (for/hash ([pair (in-list (hash-ref f 'bindings '()))])
                      (values (car pair) (cadr pair)))
         'actions (for/list ([a (in-list (form-children form 'actions))]
@@ -210,7 +219,7 @@
   (for/hash ([(k v) (in-hash h)] #:when (and (string? v) (non-empty-string? v)))
     (values (format "~a" k) v)))
 
-(define (session-open! board-id toolchain holder bindings [plan ""])
+(define (session-open! board-id toolchain holder bindings [plan ""] [acceptance ""])
   (define id (session-id))
   (when (non-empty-string? board-id)
     (board-acquire! board-id holder board-default-lease-minutes id (if (equal? holder "agent") "agent" "person")))
@@ -222,6 +231,9 @@
                   'closed ""
                   'status "open"
                   'plan plan
+                  'acceptance (or acceptance "")
+                  'decision ""
+                  'closedBy ""
                   'bindings (clean-bindings (or bindings (hash)))
                   'actions '()
                   'notes '()))
@@ -288,36 +300,73 @@
         'unknown (count (lambda (a) (equal? (hash-ref a 'verdict) "unknown")) actions)
         'seconds (foldl + 0 (map (lambda (a) (hash-ref a 'seconds 0)) actions))))
 
-(define (session-close! id note)
+(define decisions '("met" "not-met" "undecided"))
+
+;; Closing a run is a judgement, not a bookmark. When the run declared an
+;; acceptance condition, the close must answer it with met, not-met or
+;; undecided; a run that quietly ends leaves the next person guessing.
+(define (session-close! id note [decision ""] [author "person"])
   (define s (session-required id))
+  (when (equal? (hash-ref s 'status "open") "closed")
+    (raise-jig-error 'session-closed id))
+  (define acceptance (hash-ref s 'acceptance ""))
+  (define wanted (or decision ""))
+  (when (and (non-empty-string? acceptance)
+             (not (member wanted decisions)))
+    (raise-jig-error 'session-decision-unstated
+                     (format "~a: close it met, not-met or undecided" acceptance)))
   (define summary (session-summary s))
+  ;; A run can legitimately be called met while an action failed (the image
+  ;; was not there, the goal was elsewhere), so this is recorded rather than
+  ;; refused - and the surface says it out loud.
+  (define conflict
+    (and (equal? wanted "met") (> (+ (hash-ref summary 'fail 0) (hash-ref summary 'unknown 0)) 0)))
   (define closed (hash-set* s 'status "closed"
                             'closed (stamp)
-                            'closedNote note))
+                            'closedNote note
+                            'decision wanted
+                            'closedBy author))
   (session-write! closed)
   (when (non-empty-string? (hash-ref s 'board ""))
     (board-release! (hash-ref s 'board) (hash-ref s 'id)))
-  (hash 'session (hash-ref s 'id) 'summary summary 'path (path->string (session-path id))))
+  (hash 'session (hash-ref s 'id) 'summary summary 'path (path->string (session-path id))
+        'acceptance acceptance 'decision wanted 'conflict conflict))
 
 ;; ---- diff ------------------------------------------------------------------
 
-;; Two runs of the same board compared action by action. Same index and
-;; operation line up; everything else is a difference worth looking at.
+;; Two runs of the same board compared action by action. Same index lines
+;; up; a difference is named instead of left to the eye: `same`, `changed`
+;; (operation, verdict, reason or message differ), `added` (only in b) and
+;; `removed` (only in a).
 (define (session-diff a-id b-id)
   (define a (session-required a-id))
   (define b (session-required b-id))
   (define as (hash-ref a 'actions '()))
   (define bs (hash-ref b 'actions '()))
   (define n (max (length as) (length bs)))
+  (define (face v)
+    (and v (hash 'n (hash-ref v 'n 0)
+                 'op (hash-ref v 'op "")
+                 'verdict (hash-ref v 'verdict "unknown")
+                 'reason (hash-ref v 'reason "")
+                 'message (hash-ref v 'message "")
+                 'at (hash-ref v 'at "")
+                 'seconds (hash-ref v 'seconds 0)
+                 'evidence (hash-ref v 'evidence '()))))
+  (define (same-face? x y)
+    (and (equal? (hash-ref x 'op) (hash-ref y 'op))
+         (equal? (hash-ref x 'verdict) (hash-ref y 'verdict))
+         (equal? (hash-ref x 'reason) (hash-ref y 'reason))
+         (equal? (hash-ref x 'message) (hash-ref y 'message))))
   (for/list ([i (in-range n)])
-    (define x (and (< i (length as)) (list-ref as i)))
-    (define y (and (< i (length bs)) (list-ref bs i)))
-    (define (face v)
-      (and v (hash 'op (hash-ref v 'op "") 'verdict (hash-ref v 'verdict "")
-                   'reason (hash-ref v 'reason "") 'message (hash-ref v 'message ""))))
+    (define x (and (< i (length as)) (face (list-ref as i))))
+    (define y (and (< i (length bs)) (face (list-ref bs i))))
     (hash 'n (add1 i)
-          'a (face x)
-          'b (face y)
-          'changed? (not (equal? (and x (hash-ref x 'verdict)) (and y (hash-ref y 'verdict)))))))
+          'a x
+          'b y
+          'status (cond [(not x) "added"]
+                        [(not y) "removed"]
+                        [(same-face? x y) "same"]
+                        [else "changed"]))))
 
 (define (session-bindings s) (hash-ref s 'bindings (hash)))

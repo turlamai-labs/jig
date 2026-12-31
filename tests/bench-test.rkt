@@ -78,9 +78,11 @@
                                                  "toolchain" "ccs"
                                                  "holder" "claude-code"
                                                  "params" "{\"coreId\":\"0\"}"
-                                                 "plan" "boot to 7 s")))
+                                                 "plan" "boot to 7 s"
+                                                 "acceptance" "the image loads and runs to main")))
   (define sid (hash-ref session "id"))
   (check-true (file-exists? (hash-ref session "path")))
+  (check-equal? (hash-ref session "acceptance") "the image loads and runs to main")
 
   ;; A passing action.
   (define act1 (ok-value "session_act" (hash "session" sid "op" "tools_list")))
@@ -108,11 +110,23 @@
   ;; A conclusion is stored.
   (ok-value "session_note" (hash "session" sid "text" "DMA never started" "anchors" "2"))
 
-  ;; Closing stamps the run and releases the board.
-  (define closed (ok-value "session_close" (hash "session" sid)))
+  ;; A run that declared an acceptance condition cannot be closed silently.
+  (check-equal? (error-code "session_close" (hash "session" sid)) "session-decision-unstated")
+  (check-equal? (error-code "session_close" (hash "session" sid "decision" "maybe")) "session-decision-unstated")
+
+  ;; Closing stamps the run and releases the board. Met, although an action
+  ;; failed: allowed, and the answer says so instead of pretending otherwise.
+  (define closed (ok-value "session_close" (hash "session" sid
+                                                 "decision" "met"
+                                                 "note" "the image was not there; the board answers")))
   (check-true (>= (hash-ref (hash-ref closed "summary") "ok") 1))
   (check-true (>= (hash-ref (hash-ref closed "summary") "fail") 1))
+  (check-equal? (hash-ref closed "decision") "met")
+  (check-true (hash-ref closed "conflict"))
   (check-equal? (hash-ref (first (hash-ref (ok-value "board_list" (hash)) "boards")) "state") "free")
+
+  ;; Closing a closed run is refused rather than re-stamped.
+  (check-equal? (error-code "session_close" (hash "session" sid "decision" "met")) "session-closed")
 
   ;; An action after close is refused with its own reason.
   (check-equal? (error-code "session_act" (hash "session" sid "op" "tools_list")) "session-closed")
@@ -120,22 +134,41 @@
   ;; The archive reads back with no board: the same run, replayed.
   (define replay (ok-value "session_show" (hash "session" sid)))
   (check-equal? (hash-ref (hash-ref replay "session") "status") "closed")
+  (check-equal? (hash-ref (hash-ref replay "session") "decision") "met")
+  (check-equal? (hash-ref (hash-ref replay "session") "acceptance") "the image loads and runs to main")
+  (check-true (hash-ref (hash-ref replay "session") "conflict"))
   (check-equal? (length (hash-ref replay "actions")) 3)
   (check-equal? (hash-ref (list-ref (hash-ref replay "actions") 1) "reason") (hash-ref act2 "reason"))
   (check-equal? (length (hash-ref replay "notes")) 1)
 
-  ;; Two runs of the same board diff action by action.
+  ;; Two runs of the same board diff action by action: the first line matches,
+  ;; the two the second run never reached are named removed.
   (define second-run (ok-value "session_open" (hash "board" "lp-am261-left-bench" "holder" "codex")))
   (define sid2 (hash-ref second-run "id"))
   (ok-value "session_act" (hash "session" sid2 "op" "tools_list"))
   (define diff (ok-value "session_diff" (hash "a" sid "b" sid2)))
-  (check-equal? (length (hash-ref diff "rows")) 3)
-  (check-true (hash-ref (second (hash-ref diff "rows")) "changed?"))
+  (define rows (hash-ref diff "rows"))
+  (check-equal? (length rows) 3)
+  (check-equal? (hash-ref (first rows) "status") "same")
+  (check-equal? (hash-ref (second rows) "status") "removed")
+  (check-equal? (hash-ref (third rows) "status") "removed")
+  ;; A run the second one never reached is removed; a run only the second one
+  ;; has is added (close the first to free the board between them).
+  (ok-value "session_close" (hash "session" sid2))
+  (define flip-run (ok-value "session_open" (hash "board" "lp-am261-left-bench" "holder" "codex")))
+  (define sid3 (hash-ref flip-run "id"))
+  (ok-value "session_act" (hash "session" sid3 "op" "tools_list"))
+  (ok-value "session_act" (hash "session" sid3 "op" "ccs_status"))
+  (define flip (ok-value "session_diff" (hash "a" sid2 "b" sid3)))
+  (check-equal? (length (hash-ref flip "rows")) 2)
+  (check-equal? (hash-ref (first (hash-ref flip "rows")) "status") "same")
+  (check-equal? (hash-ref (second (hash-ref flip "rows")) "status") "added")
+  (ok-value "session_close" (hash "session" sid3 "decision" "undecided"))
 
-  ;; A session with no board is allowed: offline work and replay testing.
+  ;; A session with no board is allowed: offline work and replay testing. With
+  ;; no acceptance condition it closes without a decision.
   (define loose (ok-value "session_open" (hash "holder" "person")))
   (check-equal? (hash-ref loose "board") "")
-  (ok-value "session_close" (hash "session" (hash-ref loose "id")))
-  (ok-value "session_close" (hash "session" sid2)))
+  (check-equal? (hash-ref (ok-value "session_close" (hash "session" (hash-ref loose "id"))) "decision") ""))
 
 (delete-directory/files root #:must-exist? #f)

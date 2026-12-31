@@ -141,16 +141,23 @@
                       (equal? (hash-ref (car (hash-ref r 'records)) 'op) "ccs_flash"))))
              (trace "[verify] gate7 history=~a" history-ok?)
 
-             ;; Gate 8: the bench. A board is added, a run is opened on it,
-             ;; two actions land with their verdicts (one ok, one fail that
-             ;; never reaches a target), a conclusion is anchored to them,
-             ;; and the closed archive still reads with no board attached.
+             ;; Gate 8: the bench. A board is added, a run is opened on it with
+             ;; an acceptance condition, two actions land with their verdicts
+             ;; (one ok, one fail that never reaches a target), a conclusion is
+             ;; anchored to them, the run refuses to close without a judgement,
+             ;; is closed met (with the failure it carries), and the archive
+             ;; still reads with no board attached. A second run of the same
+             ;; board is then diffed against the first.
              (define bench-ok?
                (with-handlers ([exn:fail?
                                 (lambda (e)
                                   (trace "[verify] gate8 error: ~a" (exn-message e))
                                   #f)])
-                 (let* ([board (op-result "board_add"
+                 (let* (;; A previous run that stopped half way leaves the board
+                        ;; behind; the gate removes it before it adds its own.
+                        [_ (with-handlers ([exn:fail? (lambda (_) (void))])
+                             (op-result "board_remove" (hash "id" "verify-bench")))]
+                        [board (op-result "board_add"
                                           (hash "label" "verify bench"
                                                 "part" "AM2612"
                                                 "probe" "XDS110"
@@ -160,7 +167,8 @@
                                         (hash "board" bid
                                               "toolchain" "ccs"
                                               "holder" "verify"
-                                              "plan" "verify plan"))]
+                                              "plan" "verify plan"
+                                              "acceptance" "the board answers status and the flash is refused"))]
                         [sid (hash-ref run 'id)]
                         [ok-act (op-result "session_act"
                                            (hash "session" sid "op" "ccs_status" "params" "{}"))]
@@ -174,22 +182,44 @@
                                                 "author" "verify"
                                                 "anchors" "1,2"))]
                         [shown (op-result "session_show" (hash "session" sid))]
-                        [closed (op-result "session_close" (hash "session" sid))]
+                        ;; A run that declared an acceptance condition cannot
+                        ;; be closed silently: the close answers its own code.
+                        [silent-close
+                         (with-handlers ([exn:fail? (lambda (e) (exn-message e))])
+                           (op-error-code "session_close" (hash "session" sid)))]
+                        [closed (op-result "session_close"
+                                           (hash "session" sid
+                                                 "decision" "met"
+                                                 "author" "verify"
+                                                 "note" "status answered, flash refused before the target"))]
                         [replay (op-result "session_show" (hash "session" sid))]
                         [evidence (op-result "evidence_show"
                                              (hash "id" (car (hash-ref (hash-ref fail-act 'action)
                                                                        'evidence))))]
-                        [diff (op-result "session_diff" (hash "a" sid "b" sid))]
+                        ;; A second run of the same board, one action shorter,
+                        ;; closed undecided: the pair the diff compares.
+                        [run2 (op-result "session_open"
+                                         (hash "board" bid
+                                               "toolchain" "ccs"
+                                               "holder" "verify"
+                                               "acceptance" "the flash loads a known image"))]
+                        [sid2 (hash-ref run2 'id)]
+                        [_act (op-result "session_act" (hash "session" sid2 "op" "ccs_status" "params" "{}"))]
+                        [closed2 (op-result "session_close" (hash "session" sid2 "decision" "undecided"))]
+                        [diff (op-result "session_diff" (hash "a" sid "b" sid2))]
                         [boards (op-result "board_list" (hash))]
                         [rows (hash-ref closed 'summary)]
+                        [drows (hash-ref diff 'rows)]
                         [freed? (let ([b (findf (lambda (x) (equal? (hash-ref x 'id) bid))
                                                 (hash-ref boards 'boards))])
                                   (or (not b) (equal? (hash-ref b 'state) "free")))])
                    (void (op-result "board_remove" (hash "id" bid)))
-                   (trace "[verify] gate8 run=~a ok=~a fail=~a"
+                   (trace "[verify] gate8 run=~a ok=~a fail=~a decision=~a rows=~a"
                           sid
                           (hash-ref ok-act 'verdict)
-                          (hash-ref fail-act 'verdict))
+                          (hash-ref fail-act 'verdict)
+                          (hash-ref closed 'decision)
+                          drows)
                    (and (equal? (hash-ref ok-act 'verdict) "ok")
                         (equal? (hash-ref fail-act 'verdict) "fail")
                         (let ([r (hash-ref fail-act 'reason)])
@@ -197,12 +227,20 @@
                         (= 2 (length (hash-ref shown 'actions)))
                         (= 1 (length (hash-ref shown 'notes)))
                         (equal? "verify plan" (hash-ref (hash-ref shown 'session) 'plan))
+                        ;; The silent close was refused by the engine.
+                        (equal? "session-decision-unstated" silent-close)
+                        (equal? "met" (hash-ref closed 'decision))
+                        (eq? #t (hash-ref closed 'conflict))
                         (equal? "closed" (hash-ref (hash-ref replay 'session) 'status))
+                        (equal? "met" (hash-ref (hash-ref replay 'session) 'decision))
                         (= 2 (hash-ref rows 'actions))
                         (>= (hash-ref rows 'fail) 1)
                         (let ([p (hash-ref evidence 'payload)])
                           (and (string? p) (> (string-length p) 0)))
-                        (list? (hash-ref diff 'rows))
+                        (= 2 (length drows))
+                        (equal? "same" (hash-ref (car drows) 'status))
+                        (equal? "removed" (hash-ref (cadr drows) 'status))
+                        (equal? "undecided" (hash-ref closed2 'decision))
                         freed?))))
              (trace "[verify] gate8 bench=~a" bench-ok?)
 
