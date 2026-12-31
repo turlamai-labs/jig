@@ -31,7 +31,10 @@ Jig keeps the three things a tool list does not have:
   agent makes straight at the table (`ccs_flash`, `iar_build`) are archived
   into it: the agent keeps its own working style, the environment keeps the
   record. A second person then signs the closed run off — agreed or disputed —
-  and either answer seals it.
+  and either answer seals it. The sealed run exports as one Markdown file
+  (`session_export`), so the review, the ticket or the next engineer gets the
+  plan, the actions, the verdicts and the commands to replay them, without
+  installing Jig.
 - **Evidence.** Log lines, register and memory snapshots, stack,
   variables, serial output, durations — stored once, referenced by id.
   Every conclusion on screen points at one.

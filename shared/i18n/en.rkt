@@ -119,6 +119,9 @@
    'bench-anchors "Anchors (action numbers)"
    'bench-add-note "Record conclusion"
    'bench-agent-empty "No conclusion recorded for this run. A sentence with no anchor shows as a claim without one, which is the point."
+   'bench-export "Export run"
+   'bench-export-hint "Write this run as one Markdown file: readable without Jig, so it can be attached to a ticket or mailed."
+   'bench-export-done "Run written to ~a"
 
    ;; ---- errors (keys are the stable codes the agent faces report) ----
    'err-arg "The arguments do not name a target or a configuration."

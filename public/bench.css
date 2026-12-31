@@ -209,7 +209,32 @@
 
 .row-time { color: var(--muted); font-size: 11px; }
 .row-op { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
-.row-dur { color: var(--muted); text-align: right; font-size: 11px; }
+.row-dur {
+  color: var(--muted);
+  text-align: right;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+/* The duration share of the run, so "slow" reads as slow before the number
+   is read. A fixed-width track keeps the column aligned whatever the value. */
+.row-track {
+  flex: 0 0 28px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.row-track i {
+  display: block;
+  height: 100%;
+  background: var(--muted);
+  min-width: 0;
+}
 .row-result { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row.fail .row-result { color: var(--text); }
 
@@ -390,6 +415,26 @@
 .status.err { color: var(--error); }
 .topbar .transport.err { color: var(--error); }
 .path:empty { display: none; }
+
+/* Export: the button writes the file, the path beside it says where, so the
+   thing that just left the tool is never a mystery. */
+.export-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+.export-row .path {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
 
 
 

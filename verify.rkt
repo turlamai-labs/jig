@@ -15,6 +15,7 @@
          racket/file
          racket/format
          racket/set
+         racket/string
          "main.rkt"
          "shared/engine/main.rkt"
          (prefix-in en: "shared/i18n/en.rkt")
@@ -223,6 +224,14 @@
                         ;; The person who closed the run cannot also sign it.
                         [self-sign (op-error-code "session_sign" (hash "session" sid2 "author" "person"))]
                         [diff (op-result "session_diff" (hash "a" sid "b" sid2))]
+                        ;; The sealed run leaves the tool as one Markdown file:
+                        ;; the seal stops edits, not copies.
+                        [export (op-result "session_export"
+                                           (hash "session" sid
+                                                 "path" (path->string
+                                                         (build-path (find-system-path 'temp-dir)
+                                                                     "verify-bench-export.md"))))]
+                        [md (file->string (string->path (hash-ref export 'path)))]
                         [boards (op-result "board_list" (hash))]
                         [rows (hash-ref closed 'summary)]
                         [drows (hash-ref diff 'rows)]
@@ -269,6 +278,14 @@
                         (equal? "removed" (hash-ref (cadr drows) 'status))
                         (equal? "removed" (hash-ref (caddr drows) 'status))
                         (equal? "undecided" (hash-ref closed2 'decision))
+                        ;; Exported: the file a reviewer gets, with the plan,
+                        ;; the sign-off and the commands to replay it.
+                        (eq? #t (hash-ref export 'sealed))
+                        (string-contains? md (format "# Run ~a" sid))
+                        (string-contains? md "verify plan")
+                        (string-contains? md "- signed: AGREED by reviewer")
+                        (string-contains? md "the evidence carries the claim")
+                        (string-contains? md (format "jig session_show session=~a" sid))
                         freed?))))
              (trace "[verify] gate8 bench=~a" bench-ok?)
 

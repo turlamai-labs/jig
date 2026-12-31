@@ -1,4 +1,4 @@
-﻿#lang racket/base
+#lang racket/base
 ;; Sessions: one run of one board, open to close, archived to disk.
 ;;
 ;; An archive is one readable s-expression file: identity, bindings, and
@@ -30,6 +30,7 @@
          session-note!
          session-close!
          session-sign!
+         session-export!
          session-diff
          session-summary
          session-bindings
@@ -430,8 +431,167 @@
         'decision (hash-ref s 'decision "")
         'path (path->string (session-path id))))
 
-;; ---- diff ------------------------------------------------------------------
+;; ---- export ----------------------------------------------------------------
+;; ---- export ----------------------------------------------------------------
 
+;; The archive as one file you can attach to a ticket, paste into a review or
+;; mail to someone who does not run Jig. Markdown, because it survives all
+;; three. This is the point of the seal: a signed run leaves the tool.
+(define (exports-dir)
+  (build-path (current-data-dir) "exports"))
+
+;; A table cell must not carry a pipe or a newline: the evidence message is a
+;; toolchain answer and may hold either.
+(define (cell v)
+  (regexp-replace* #rx"[|\r\n]+" (format "~a" (or v "")) " "))
+
+(define (or-dash v)
+  (if (non-empty-string? (format "~a" (or v ""))) v "-"))
+
+(define (session->markdown s)
+  (define board (and (non-empty-string? (hash-ref s 'board ""))
+                     (with-handlers ([exn:fail? (lambda (_) #f)])
+                       (board-find (hash-ref s 'board)))))
+  (define actions (hash-ref s 'actions '()))
+  (define notes (hash-ref s 'notes '()))
+  (define summary (session-summary s))
+  (define (line fmt . args) (apply format fmt args))
+  (define board-line
+    (if board
+        (line "- target: ~a · probe ~a · serial ~a"
+              (or-dash (hash-ref board 'part ""))
+              (or-dash (hash-ref board 'probe ""))
+              (or-dash (hash-ref board 'serial "")))
+        "- target: (board no longer registered)"))
+  (define sign-line
+    (if (non-empty-string? (hash-ref s 'signed ""))
+        (line "- signed: ~a by ~a at ~a~a"
+              (string-upcase (hash-ref s 'signedAnswer ""))
+              (hash-ref s 'signedBy "")
+              (hash-ref s 'signed "")
+              (let ([n (hash-ref s 'signedNote "")])
+                (if (non-empty-string? n) (line " · \"~a\"" n) "")))
+        "- signed: not signed off"))
+  (define decision-line
+    (line "- decision: ~a~a"
+          (let ([d (hash-ref s 'decision "")])
+            (if (non-empty-string? d) d "not judged"))
+          (let ([by (hash-ref s 'closedBy "")])
+            (if (non-empty-string? by) (line " · by ~a" by) ""))))
+  (define evidence-cites
+    (let loop ([as actions] [acc '()])
+      (cond [(null? as) (reverse acc)]
+            [else
+             (define a (car as))
+             (loop (cdr as)
+                   (foldl (lambda (id acc)
+                            (define prior (assoc id acc))
+                            (if prior
+                                (cons (cons id (cons (hash-ref a 'n 0) (cdr prior))) (remove prior acc))
+                                (cons (list id (hash-ref a 'n 0)) acc)))
+                          acc
+                          (hash-ref a 'evidence '())))])))
+  (append
+   (list (line "# Run ~a" (hash-ref s 'id))
+         ""
+         (line "- board: ~a" (or-dash (hash-ref s 'board "")))
+         board-line
+         (line "- toolchain: ~a · holder: ~a"
+               (hash-ref s 'toolchain "ccs") (or-dash (hash-ref s 'holder "")))
+         (line "- opened: ~a" (hash-ref s 'opened ""))
+         (line "- closed: ~a · status: ~a"
+               (or-dash (hash-ref s 'closed ""))
+               (hash-ref s 'status "open"))
+         decision-line
+         sign-line
+         (line "- actions: ~a (~a ok, ~a fail, ~a unknown) · ~a s in total"
+               (hash-ref summary 'actions 0) (hash-ref summary 'ok 0)
+               (hash-ref summary 'fail 0) (hash-ref summary 'unknown 0)
+               (~r (hash-ref summary 'seconds 0) #:precision 1))
+         ""
+         "## Plan"
+         ""
+         (let ([plan (hash-ref s 'plan "")])
+           (if (non-empty-string? plan) plan "(not written)"))
+         ""
+         "## Acceptance condition"
+         ""
+         (let ([a (hash-ref s 'acceptance "")])
+           (if (non-empty-string? a) a "(none declared)"))
+         ""
+         "## Actions"
+         ""
+         "| # | at | action | verdict | reason | seconds | evidence | result |"
+         "| --- | --- | --- | --- | --- | --- | --- | --- |")
+   (for/list ([a (in-list actions)])
+     (line "| ~a | ~a | ~a | ~a | ~a | ~a | ~a | ~a |"
+           (hash-ref a 'n 0)
+           (cell (hash-ref a 'at ""))
+           (cell (hash-ref a 'op ""))
+           (cell (hash-ref a 'verdict ""))
+           (cell (or-dash (hash-ref a 'reason "")))
+           (~r (hash-ref a 'seconds 0) #:precision 2)
+           (cell (string-join (map (lambda (x) (format "~a" x))
+                                   (hash-ref a 'evidence '()))
+                              ", "))
+           (cell (hash-ref a 'message ""))))
+   (list ""
+         "## Conclusions"
+         "")
+   (if (null? notes)
+       (list "(none recorded)")
+       (for/list ([n (in-list notes)])
+         (line "- ~a · ~a · \"~a\" · anchors ~a"
+               (hash-ref n 'at "") (or-dash (hash-ref n 'author ""))
+               (hash-ref n 'text "")
+               (let ([a (hash-ref n 'anchors '())])
+                 (if (null? a) "none"
+                     (string-join (map (lambda (x) (format "~a" x)) a) ", "))))))
+   (append
+    (list ""
+          "## Evidence"
+          ""
+          "Each id is a file under the evidence directory of the data root: one"
+          "JSON document per action answer, verbatim."
+          "")
+    (if (null? evidence-cites)
+        (list "(none)")
+        (append
+         (list "| id | cited by |"
+               "| --- | --- |")
+         (for/list ([row (in-list evidence-cites)])
+           (line "| ~a | ~a |" (car row)
+                 (string-join (map (lambda (n) (format "~a" n)) (cdr row)) ", ")))))
+    (list ""
+          "## Replay"
+          ""
+          "Read the archive back, or compare it with another run:"
+          ""
+          "```"
+          (line "jig session_show session=~a" (hash-ref s 'id))
+          (line "jig session_diff a=~a b=<another run>" (hash-ref s 'id))
+          "```"))))
+
+(define (session-export! id [target-path ""])
+  (define s (session-required id))
+  (define target
+    (if (non-empty-string? target-path)
+        (string->path target-path)
+        (build-path (exports-dir) (string-append id ".md"))))
+  (define-values (dir _base _must-exist?) (split-path target))
+  (when (path? dir) (make-directory* dir))
+  ;; Bytes, not `display-to-file`: an export is read on other machines, so it
+  ;; is UTF-8 whatever the console of the day happens to be.
+  (define out (open-output-file target #:exists 'replace))
+  (write-bytes (string->bytes/utf-8
+                (string-join (session->markdown s) "\n" #:after-last "\n"))
+               out)
+  (close-output-port out)
+  (hash 'session id
+        'path (path->string target)
+        'bytes (file-size target)
+        'actions (length (hash-ref s 'actions '()))
+        'sealed (session-sealed? s)))
 ;; Two runs of the same board compared action by action. They are aligned by
 ;; what the action *was*, not by where it landed: one inserted step must not
 ;; push every later row into `changed`. The pairing is a longest common

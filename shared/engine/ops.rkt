@@ -565,9 +565,16 @@
     [(hash-has-key? v "bytes") (format "~a byte(s)" (hash-ref v "bytes"))]
     [(hash-has-key? v "pc") (format "~a at ~a" (hash-ref v "state" "") (hash-ref v "pc" ""))]
     [(hash-has-key? v "state") (format "target ~a" (hash-ref v "state"))]
+    ;; The IDE service up is the fact worth a line; the log path is not.
+    [(hash-has-key? v "service-running?")
+     (if (hash-ref v "service-running?")
+         (format "IDE service up on port ~a" (hash-ref v "port" "?"))
+         "IDE service not running")]
     [(hash-has-key? v "sessions") (format "~a session(s)" (length (hash-ref v "sessions")))]
     [(hash-has-key? v "breakpoint") (format "stopped at ~a" (hash-ref v "breakpoint"))]
-    [(hash-has-key? v "log") (format "log ~a" (hash-ref v "log"))]
+    [(let ([log (hash-ref v "log" #f)])
+       (and (string? log) (> (string-length log) 0)))
+     (format "log ~a" (hash-ref v "log"))]
     [else ""]))
 
 (define (handler/session-act input)
@@ -655,6 +662,11 @@
                         (format "~a" (hash-ref input "author"))
                         (opt input "note" "")
                         (opt input "answer" "agreed")))))
+
+(define (handler/session-export input)
+  (run (lambda ()
+         (session-export! (format "~a" (hash-ref input "session"))
+                          (opt input "path" "")))))
 
 (define (handler/session-diff input)  (run (lambda ()
          (hash 'a (format "~a" (hash-ref input "a"))
@@ -1016,6 +1028,9 @@
                             (option 'answer String))
         "A second person signs a closed run: answer agreed or disputed, with a note. Either answer seals the archive - a signed run takes no further action, note or close - and the signer must be someone other than the person who closed it. This is the review step: the runner judges, someone else makes it final."
         'write handler/session-sign)
+    (op 'session_export (list (schema-parameter 'session String) (option 'path String))
+        "Write one archived session as a Markdown file: target, plan, acceptance condition, decision, sign-off, every action with its verdict, reason, duration and evidence ids, the conclusions with their anchors, and the exact commands to replay it. Readable without Jig, so it can be attached to a ticket or mailed. path defaults to exports/<session>.md under the data root. A signed run exports like any other; the seal stops edits, not copies."
+        'read handler/session-export)
     (op 'session_diff (list (schema-parameter 'a String) (schema-parameter 'b String))
         "Compare two archived sessions of the same board action by action: rows line up by what the action was (not by its index, so an inserted step does not shift the rest), and each row is named same, changed (operation, verdict, reason or message differ), added (only in b) or removed (only in a). Use it for \"this boot took 7 s, that one 26 min\"."
         'read handler/session-diff)

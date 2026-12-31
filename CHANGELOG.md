@@ -8,6 +8,21 @@ semver.
 
 ### Added
 
+- **The run leaves the tool.** `session_export` writes one archived run as a
+  Markdown file — target, plan, acceptance condition, decision, sign-off, every
+  action with its verdict, reason, duration and evidence ids, the conclusions
+  with their anchors, and the commands to replay it — so it can be attached to
+  a ticket or mailed to someone who does not run Jig. `path` defaults to
+  `exports/<session>.md` under the data root; the file is written UTF-8
+  whatever the console is. A sealed run exports like any other: the seal stops
+  edits, not copies. The window gains an `Export run` button in the Agent
+  column that names the file it wrote.
+
+- **A duration bar per action.** Each timeline row carries a small track whose
+  fill is the action's share of the run, so an eighteen second flash and a one
+  millisecond read read as what they are before the number is read. The number
+  beside it stays exact.
+
 - **A second person makes the run final.** `session_sign` takes a closed run,
   the signer's name, a note and `answer` (`agreed` or `disputed`); either
   answer writes `signed`, `signedBy`, `signedAnswer` and `signedNote` and
@@ -76,7 +91,7 @@ semver.
   `evidence_show`. `session_act` runs any operation of the table inside a
   run and records the verdict instead of raising, which is what makes a
   failed flash an archived fact rather than a lost error. `tests/bench-test.rkt`
-  (132 assertions) and a new verify gate cover the loop add board → open run
+  (147 assertions) and a new verify gate cover the loop add board → open run
   → three actions with opposite verdicts (one made straight at the operation
   table while the run is focused) → anchored note → judged close → second
   person's sign-off sealing it → read back → diff a second run.
@@ -91,6 +106,11 @@ semver.
   per-toolchain panel and its string table are gone.
 
 ### Changed
+
+- **A status answer reads as a sentence, not a log path.** `ccs_status` rows
+  said `log #f` in the result column; they now say `IDE service up on port
+  12345` or `IDE service not running`, and the log path is only used when it
+  is a path.
 
 - `run-operation` re-keys a route body to string keys before validating it,
   so a page call means the same thing as the CLI call (a JSON object carries

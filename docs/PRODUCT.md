@@ -93,7 +93,11 @@ can be repeated and compared instead of hoped for.
    action says so. **Landed** — the review round. **Landed: the sign-off.**
    A second person answers agreed or disputed, the signer must not be the
    person who closed the run, and either answer seals the archive: a signed
-   run takes no further action, note or close.
+   run takes no further action, note or close. **Landed: the handover.** A
+   sealed run exports as one Markdown file — plan, actions with verdicts and
+   reasons, conclusions with anchors, the commands to replay it — for anyone
+   who does not run Jig. The file, not a link, is what a review or a ticket
+   gets.
 
 Breadth comes last: a toolchain is added when it has a board and a
 session, not when it has an adapter.
