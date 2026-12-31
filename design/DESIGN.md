@@ -62,6 +62,13 @@ met, not-met, undecided. On a closed run that line sits under the
 acceptance condition, and a `met` carrying a failed or unknown action says
 so in the warning colour instead of hiding it.
 
+The run being written into carries a chip in the header, `live — toolchain
+calls land here`, and the window re-reads it every five seconds: when an
+agent drives the board through its own agent, the rows arrive under the
+human's eyes instead of behind a refresh button. The chip is the honest
+counterpart of the archive — it says which run will take the next action,
+not that something is happening.
+
 The target strip (the selected core's PC, register deltas since the last
 action, serial tail with arrival times) wraps rather than scrolls
 sideways; on a replay it says in one sentence that nothing is attached.
@@ -82,10 +89,12 @@ components reused as-is: `.panel`, `.panel-head`, `.field`, `.grid2`,
 
 The window that ships the new definition. `verify.rkt` runs the engine the
 page calls, opens a run on a throwaway board with an acceptance condition,
-records one ok and one failed action, anchors a conclusion to both, checks
-that a silent close is refused, closes it met (and reports the failure it
-carries), then opens a second, shorter run and diffs the two. It reloads
-the window so the capture shows the result.
+records one ok action, one failed action through `session_act`, and one
+failed action made straight at the operation table while the run is
+focused, anchors a conclusion to them, checks that a silent close is
+refused, closes it met (and reports the failures it carries), then opens a
+second, shorter run and diffs the two. It reloads the window so the capture
+shows the result.
 
 | Gate | Result |
 | --- | --- |
@@ -95,7 +104,7 @@ the window so the capture shows the result.
 | log-tail (skipped with a sentence when this machine has no IDE log) | pass |
 | err-arg / err-path (bad call, missing file never reaches a tool) | pass |
 | history (the failed flash call is listed with its verdict) | pass |
-| bench (board → run with acceptance → two verdicts → anchored note → silent close refused → close met with its conflict → read back → second run → diff, board free) | pass |
+| bench (board → run with acceptance → an ok action, a failed action through the run, a failed action made straight at the table → anchored note → silent close refused → close met with its conflict → read back → second run → diff, board free) | pass |
 | i18n-aligned (en and zh name the same keys) | pass |
 | capture | pass |
 
@@ -137,6 +146,12 @@ measurements stand as history for the window that shipped them.
 - **Comparing two runs is one click, not an export.** The header offers the
   previous run of the same board; the rows line up by index and each one is
   named same, changed, added or removed.
+- **The agent is not asked to book-keep.** A toolchain call made straight at
+  the operation table is archived by the environment while a run is focused,
+  so the agent keeps the working style it already has (call the tool, read
+  the answer) and still leaves a run behind. `session_act` remains for the
+  case where the caller wants the archive's bindings filled in — and to keep
+  an action recorded once, not twice.
 
 ## Still open
 

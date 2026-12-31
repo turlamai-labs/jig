@@ -57,6 +57,8 @@
    'bench-session-none "没有会话"
    'bench-session-held "进行中 — 板子已占用"
    'bench-session-closed "已关闭 — 回放"
+   'bench-focus-live "写入中 — 工具链调用落在这里"
+   'bench-action-arrived "有新动作写入"
    'bench-timeline-empty "还没有会话。在一块板子上开一个：这里每个动作都连同判定、原因和证据写进档案，脱离板子也能重读。"
    'bench-diff "对比"
    'bench-diff-clear "只看本次"

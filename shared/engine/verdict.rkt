@@ -15,6 +15,7 @@
          reason-label
          reason-next
          reason-of-error-code
+         verdict-of-error-code
          ok-verdict
          fail-verdict
          unknown-verdict
@@ -103,6 +104,17 @@
 
 (define (reason-of-error-code code)
   (hash-ref error-code->reason (format "~a" code) "internal.error"))
+
+;; A call that ran out of time or broke inside Jig never answered the
+;; question the action asked, so it is `unknown`, not `fail`: the target may
+;; well be fine and the deadline too short (docs/ADE.md).
+(define unknown-reasons '("deadline.exceeded" "internal.error"))
+
+(define (verdict-of-error-code code [message ""])
+  (define reason (reason-of-error-code code))
+  (if (member reason unknown-reasons)
+      (unknown-verdict reason message)
+      (fail-verdict reason message)))
 
 ;; ---- the answer ------------------------------------------------------------
 

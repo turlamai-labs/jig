@@ -229,6 +229,17 @@
 .chip.fail { color: var(--error); }
 .chip.unknown { color: var(--warning); }
 
+/* The run an agent is writing into right now: it appears in the header and the
+   timeline grows under it, so the human sees work arrive without refreshing. */
+.chip.focus {
+  color: var(--accent);
+  border-color: var(--accent);
+  flex: none;
+}
+
+/* `hidden` loses to the display above on its own, so it is stated here. */
+.chip[hidden] { display: none; }
+
 .row-more {
   display: none;
   margin: 4px 0 2px 62px;

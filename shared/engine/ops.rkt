@@ -489,8 +489,16 @@
                         (opt input "plan" "")
                         (opt input "acceptance" "")))))
 
+(define (handler/session-focus input)
+  (run (lambda ()
+         (define id (format "~a" (opt input "session" "")))
+         (if (non-empty-string? id)
+             (hash 'focused (session-focus! id))
+             (hash 'focused (session-focus-clear!))))))
+
 (define (handler/session-list input)
   (run (lambda ()
+         (define focused (session-focused))
          (hash 'sessions
                (for/list ([s (in-list (session-list (max 1 (min 200 (opt input "limit" 20)))) )])
                  (hash 'id (hash-ref s 'id)
@@ -502,6 +510,8 @@
                        'plan (hash-ref s 'plan "")
                        'acceptance (hash-ref s 'acceptance "")
                        'decision (hash-ref s 'decision "")
+                       ;; The run the environment is writing into right now.
+                       'focused (equal? focused (hash-ref s 'id))
                        'summary (session-summary s)))))))
 
 (define (handler/session-show input)
@@ -510,7 +520,8 @@
          (define tail (max 1 (min 500 (opt input "actions" 50))))
          (define actions (hash-ref s 'actions '()))
          (define summary (session-summary s))
-         (hash 'session (hash 'id (hash-ref s 'id)
+         (define id (hash-ref s 'id))
+         (hash 'session (hash 'id id
                               'board (hash-ref s 'board "")
                               'toolchain (hash-ref s 'toolchain)
                               'holder (hash-ref s 'holder "")
@@ -526,6 +537,9 @@
                               ;; stayed unknown: true, and the surface says so.
                               'conflict (and (equal? (hash-ref s 'decision "") "met")
                                              (> (+ (hash-ref summary 'fail 0) (hash-ref summary 'unknown 0)) 0))
+                              ;; True while the environment writes the actions
+                              ;; the agent runs straight at the toolchain.
+                              'focused (equal? (session-focused) id)
                               'summary summary)
                'bindings (session-bindings s)
                'notes (hash-ref s 'notes '())
@@ -575,20 +589,26 @@
                       #:when (hash-has-key? with-binding (car pair)))
              (values (car pair) (coerce-value (cdr pair) (hash-ref with-binding (car pair))))))
          (define started (current-inexact-milliseconds))
-         (define result (call-operation jig-operations opname final))
+         ;; The archive is written here, with this call's own row: the operation
+         ;; must not also archive itself on the way through (auto-archive?).
+         (define result (parameterize ([auto-archive? #f])
+                          (call-operation jig-operations opname final)))
          (define seconds (/ (- (current-inexact-milliseconds) started) 1000.0))
          (define ok? (call-result-ok? result))
          (define verdict
            (if ok?
                (ok-verdict (op-summary (call-result-value result)))
-               (fail-verdict (reason-of-error-code (app-error-code (call-result-value result)))
-                             (app-error-message (call-result-value result)))))
+               (verdict-of-error-code (app-error-code (call-result-value result))
+                                      (app-error-message (call-result-value result)))))
          (define payload (if ok?
                             (->app-value (call-result-value result))
                             (app-error-data (call-result-value result))))
          (define action (action-of opname final verdict seconds #f
                                   (app-value->json-string (if (hash? payload) payload (hasheq "value" payload)))))
          (define numbered (session-append-action! sid action))
+         ;; Acting on a run is working on it: the toolchain calls that follow
+         ;; from anywhere land in this archive too.
+         (session-focus! sid)
          (hash 'session sid
                'action numbered
                'verdict (hash-ref numbered 'verdict)
@@ -643,17 +663,67 @@
     iar_build iar_flash iar_run iar_read_memory iar_debug keil_build keil_flash
     jlink_flash jlink_read_memory openocd_flash csolution_build pyocd_flash))
 
+;; ---- archiving what the toolchain does ------------------------------------------
+
+;; Off while `session_act` writes its own action, so one call is not archived
+;; twice: the explicit path builds the row itself.
+(define auto-archive? (make-parameter #t))
+
+;; A toolchain operation that changes the target is an action of the run being
+;; worked on: the agent calls `ccs_flash` the way it already does, and the
+;; verdict, the reason key and the evidence land in the archive with no second
+;; call to record it. The answer gains an `archived` field so the caller can
+;; name the row it produced.
+(define (archive-action name input value ok? seconds)
+  (define sid (session-focused))
+  (and sid
+       (let* ([verdict (if ok?
+                           (ok-verdict (op-summary (->app-value value)))
+                           (verdict-of-error-code (app-error-code value)
+                                                  (app-error-message value)))]
+              [payload (if ok? (->app-value value) (app-error-data value))]
+              [action (action-of name input verdict seconds #f
+                                 (app-value->json-string
+                                  (if (hash? payload) payload (hasheq "value" (->app-value payload)))))]
+              [numbered (session-append-action! sid action)])
+         (hash "session" sid
+               "n" (hash-ref numbered 'n 0)
+               "verdict" (hash-ref numbered 'verdict)
+               "reason" (hash-ref numbered 'reason)))))
+
+(define (attach-archived value archived)
+  (cond
+    [(not archived) value]
+    [(app-error? value)
+     (make-app-error (app-error-code value) (app-error-message value)
+                     (hash-set (if (hash? (app-error-data value)) (app-error-data value) (hasheq))
+                               "archived" archived))]
+    [(hash? value) (hash-set value "archived" archived)]
+    [else value]))
+
 (define (op name parameters description permission handler)
+  (define wrapped
+    (if (memq name recorded-ops)
+        (lambda (input)
+          (define started (current-inexact-milliseconds))
+          (define value (handler input))
+          (define seconds (/ (- (current-inexact-milliseconds) started) 1000.0))
+          (define ok? (not (app-error? value)))
+          (with-handlers ([exn:fail? (lambda (_) (void))])
+            (history-append! (record-of name input value)))
+          ;; A run that closed between two calls must not take the action, and
+          ;; a broken archive must not fail the toolchain call: the answer
+          ;; stands, the row is what was lost.
+          (define archived
+            (and (auto-archive?)
+                 (with-handlers ([exn:fail? (lambda (_) #f)])
+                   (archive-action name input value ok? seconds))))
+          (attach-archived value archived))
+        handler))
   (make-operation name parameters Value error-codes
                   #:description description
                   #:permission permission
-                  #:handler (if (memq name recorded-ops)
-                                (lambda (input)
-                                  (define result (handler input))
-                                  (with-handlers ([exn:fail? (lambda (_) (void))])
-                                    (history-append! (record-of name input result)))
-                                  result)
-                                handler)))
+                  #:handler wrapped))
 
 (define jig-operations
   (make-operation-table
@@ -901,6 +971,9 @@
                            (option 'params String))
         "Run one operation inside a session and record it in the archive: verdict, reason, duration and evidence. Missing parameters are filled from the session's bindings. A failed operation is not an error of this call - read the action's verdict. Example: session=s-..., op=ccs_read_memory, params={\"address\":\"0x60080000\",\"bytes\":\"64\"}."
         'write handler/session-act)
+    (op 'session_focus (list (option 'session String))
+        "Point the environment at one open run, so the toolchain operations you call directly (ccs_flash, iar_build, jlink_flash ...) are archived as actions of that run with a verdict, a reason key and evidence - no need to wrap each one in session_act. Call it with no session to record nothing; session_open already focuses the run it opens."
+        'write handler/session-focus)
     (op 'session_list (list (option 'limit Int64))
         "The sessions archived on this computer, newest first, each with its counts (ok, fail, unknown) and total duration."
         'read handler/session-list)

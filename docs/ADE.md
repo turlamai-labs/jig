@@ -68,6 +68,13 @@ duration. A session can be:
 A session outlives the process, the IDE and the agent. That is the point:
 an agent's next attempt starts from a record, not from zero.
 
+One session is **focused** at a time: the environment writes into it
+whatever the toolchain does next. An agent that calls `ccs_flash` or
+`iar_build` directly — the way it already works, from its own loop — is
+not asked to record anything; the action arrives with its verdict, its
+reason and its evidence, and the answer names the row. The record is a
+property of the environment, not a habit of the agent.
+
 ### Evidence
 
 Whatever the target or the tool actually produced, stored once and

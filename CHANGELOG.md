@@ -8,6 +8,22 @@ semver.
 
 ### Added
 
+- **A toolchain call lands in the run, without a second call.** A run is
+  focused when it opens (`_focus` in the sessions directory, set again by
+  `session_act`, moved or cleared by `session_focus`). Every recorded
+  operation — `ccs_build`, `ccs_flash`, `iar_build`, `jlink_flash`, the
+  memory reads — appends itself to the focused run with its verdict, its
+  reason key, its duration and its evidence, and the answer gains an
+  `archived` field naming the row (`session`, `n`, `verdict`, `reason`).
+  An agent that calls the toolchain the way it already does therefore
+  leaves a run behind, instead of a session bookkeeping step it has to
+  remember. A call that fails is archived too, and a call that ran out of
+  time is `unknown` rather than `fail` (`verdict-of-error-code`). Closing a
+  run clears the pointer, so a closed run never takes a later action.
+  `session_show` and `session_list` say which run is focused, the window
+  prints `live — toolchain calls land here` on it, and polls every five
+  seconds so the human watches an agent's actions arrive.
+
 - **A run is judged, not bookmarked.** `session_open` takes an
   `acceptance` condition beside the plan; `session_close` takes
   `decision` (met, not-met, undecided) and `author`. A run that declared
@@ -42,8 +58,9 @@ semver.
   `evidence_show`. `session_act` runs any operation of the table inside a
   run and records the verdict instead of raising, which is what makes a
   failed flash an archived fact rather than a lost error. `tests/bench-test.rkt`
-  (87 assertions) and a new verify gate cover the loop add board → open run
-  → two actions with opposite verdicts → anchored note → judged close →
+  (113 assertions) and a new verify gate cover the loop add board → open run
+  → three actions with opposite verdicts (one made straight at the operation
+  table while the run is focused) → anchored note → judged close →
   read back → diff a second run.
 
 - **Three-column surface** (`public/index.html`, `public/bench.css`,

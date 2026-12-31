@@ -58,6 +58,8 @@
    'bench-session-none "No session"
    'bench-session-held "open — board held"
    'bench-session-closed "closed — replay"
+   'bench-focus-live "live — toolchain calls land here"
+   'bench-action-arrived "an action arrived"
    'bench-timeline-empty "No session yet. Open one on a board: every action run here is archived with its verdict, its reason and its evidence, and reads back with no board attached."
    'bench-diff "Compare"
    'bench-diff-clear "Show this run"

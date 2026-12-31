@@ -13,6 +13,7 @@
          racket/format
          racket/list
          racket/path
+         racket/port
          racket/string
          file/sha1
          "board.rkt"
@@ -32,6 +33,9 @@
          session-summary
          session-bindings
          session-required
+         session-focus!
+         session-focus-clear!
+         session-focused
          action-of
          evidence-store!)
 
@@ -43,6 +47,36 @@
 
 (define (evidence-dir)
   (build-path (current-data-dir) "evidence"))
+
+;; ---- the focused run -------------------------------------------------------
+
+;; Which run the environment is writing into. An agent that calls a toolchain
+;; operation directly - the way it already works - has the action land in this
+;; run without a second call to record it. The pointer is a file, not a
+;; process: the desktop app, the CLI and the MCP server share it.
+(define (focus-path)
+  (build-path (sessions-dir) "_focus"))
+
+(define (session-focus! id)
+  (define s (session-required (format "~a" id)))
+  (when (equal? (hash-ref s 'status "open") "closed")
+    (raise-jig-error 'session-closed (format "~a" (hash-ref s 'id))))
+  (make-directory* (sessions-dir))
+  (display-to-file (hash-ref s 'id) (focus-path) #:exists 'replace)
+  (hash-ref s 'id))
+
+(define (session-focus-clear!)
+  (when (file-exists? (focus-path)) (delete-file (focus-path)))
+  "")
+
+;; #f when nothing is focused, or when the focused run has since closed or
+;; been deleted: the pointer never outlives the run it named.
+(define (session-focused)
+  (and (file-exists? (focus-path))
+       (let* ([id (string-trim (with-handlers ([exn:fail? (lambda (_) "")])
+                                 (with-input-from-file (focus-path) port->string)))]
+              [s (and (non-empty-string? id) (session-read id))])
+         (and s (equal? (hash-ref s 'status "open") "open") (hash-ref s 'id)))))
 
 (define (pad n width)
   (~a n #:min-width width #:pad-string "0" #:align 'right))
@@ -238,6 +272,9 @@
                   'actions '()
                   'notes '()))
   (session-write! s)
+  ;; A fresh run is the one being worked on: what the toolchain does next
+  ;; belongs to it (session-focused).
+  (session-focus! id)
   (hash-set s 'path (path->string (session-path id))))
 
 ;; One action appended to the archive. `result-summary` is what the
@@ -316,6 +353,8 @@
     (raise-jig-error 'session-decision-unstated
                      (format "~a: close it met, not-met or undecided" acceptance)))
   (define summary (session-summary s))
+  ;; Read before the status changes: the pointer is about to name a closed run.
+  (define was-focused (equal? (session-focused) (hash-ref s 'id)))
   ;; A run can legitimately be called met while an action failed (the image
   ;; was not there, the goal was elsewhere), so this is recorded rather than
   ;; refused - and the surface says it out loud.
@@ -327,6 +366,8 @@
                             'decision wanted
                             'closedBy author))
   (session-write! closed)
+  (when was-focused
+    (session-focus-clear!))
   (when (non-empty-string? (hash-ref s 'board ""))
     (board-release! (hash-ref s 'board) (hash-ref s 'id)))
   (hash 'session (hash-ref s 'id) 'summary summary 'path (path->string (session-path id))

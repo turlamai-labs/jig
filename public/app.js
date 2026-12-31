@@ -324,6 +324,25 @@ function selectSession(id) {
   }).catch(function () {});
 }
 
+// The run can grow while the human is not looking: an agent writing into the
+// focused run appears here within a few seconds, without a refresh.
+function pollFocused() {
+  if (document.hidden || !CURRENT || DIFF) return;
+  if (!(CURRENT.session.focused && CURRENT.session.status === 'open')) return;
+  var seen = (CURRENT.actions || []).length;
+  api('op', { name: 'session_show', params: { session: CURRENT.session.id } })
+    .then(function (r) {
+      if (!r || !r.ok) return;
+      var shown = (r.result.actions || []).length;
+      if (shown === seen) return;
+      CURRENT = r.result;
+      renderSession();
+      loadSessions();
+      setStatus(t('bench-action-arrived'));
+    })
+    .catch(function () {});
+}
+
 function runAction() {
   if (!CURRENT) { setStatus(t('bench-no-session'), true); return; }
   if (CURRENT.session.status !== 'open') { setStatus(t('bench-session-closed'), true); return; }
@@ -381,6 +400,7 @@ function renderSession() {
     $('sessionTitle').textContent = t('bench-timeline');
     $('sessionBadge').textContent = '';
     $('sessionBadge').className = 'badge';
+    $('focusChip').hidden = true;
     $('sessionSummary').textContent = '';
     $('noteList').textContent = '';
     $('decisionLine').textContent = '';
@@ -400,6 +420,9 @@ function renderSession() {
   badge.textContent = t(open ? 'bench-session-held' : 'bench-session-closed');
   badge.className = 'badge' + (open ? '' : ' quiet');
   $('sessionBadge').title = CURRENT.path || '';
+  var chip = $('focusChip');
+  chip.hidden = !(s.focused && open);
+  chip.textContent = t('bench-focus-live');
 
   if (DIFF) {
     var rows = DIFF.rows || [];
@@ -712,6 +735,7 @@ function boot() {
   }).then(function () {
     if (SESSIONS.length) selectSession(SESSIONS[0].id);
     renderSession();
+    setInterval(pollFocused, 5000);
   }).catch(function (e) {
     var msg = 'boot error: ' + (e && (e.code || e.message) || e);
     setStatus(msg, true);
