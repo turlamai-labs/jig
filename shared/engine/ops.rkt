@@ -84,7 +84,7 @@
     "err-iar-missing" "err-iar-settings" "err-iar-no-image" "err-iar-target" "err-keil-missing" "err-keil-target"
     "err-probe-missing" "err-probe-target" "err-tool-missing"
     "board-unknown" "board-locked" "board-fault"
-    "session-unknown" "session-closed"))
+    "session-unknown" "session-closed" "session-open" "session-sealed" "session-self-signed"))
 
 ;; ---- helpers -------------------------------------------------------------------
 
@@ -510,6 +510,7 @@
                        'plan (hash-ref s 'plan "")
                        'acceptance (hash-ref s 'acceptance "")
                        'decision (hash-ref s 'decision "")
+                       'signed (hash-ref s 'signed "")
                        ;; The run the environment is writing into right now.
                        'focused (equal? focused (hash-ref s 'id))
                        'summary (session-summary s)))))))
@@ -533,6 +534,13 @@
                               'decision (hash-ref s 'decision "")
                               'closedBy (hash-ref s 'closedBy "")
                               'closedNote (hash-ref s 'closedNote "")
+                              ;; The sign-off, and the fact that a signed run
+                              ;; no longer changes (session-sign!).
+                              'signed (hash-ref s 'signed "")
+                              'signedBy (hash-ref s 'signedBy "")
+                              'signedAnswer (hash-ref s 'signedAnswer "")
+                              'signedNote (hash-ref s 'signedNote "")
+                              'sealed (session-sealed? s)
                               ;; A run called met while something failed or
                               ;; stayed unknown: true, and the surface says so.
                               'conflict (and (equal? (hash-ref s 'decision "") "met")
@@ -566,6 +574,10 @@
   (run (lambda ()
          (define sid (format "~a" (hash-ref input "session")))
          (define s (session-required sid))
+         ;; A signed run is final, and that is the fact worth naming: closed is
+         ;; only the state it passed through on the way there.
+         (when (session-sealed? s)
+           (raise-jig-error 'session-sealed sid))
          (when (equal? (hash-ref s 'status) "closed")
            (raise-jig-error 'session-closed sid))
          (define opname (format "~a" (hash-ref input "op")))
@@ -637,8 +649,14 @@
                          (opt input "decision" "")
                          (opt input "author" "person")))))
 
-(define (handler/session-diff input)
+(define (handler/session-sign input)
   (run (lambda ()
+         (session-sign! (format "~a" (hash-ref input "session"))
+                        (format "~a" (hash-ref input "author"))
+                        (opt input "note" "")
+                        (opt input "answer" "agreed")))))
+
+(define (handler/session-diff input)  (run (lambda ()
          (hash 'a (format "~a" (hash-ref input "a"))
                'b (format "~a" (hash-ref input "b"))
                'rows (session-diff (format "~a" (hash-ref input "a"))
@@ -992,8 +1010,14 @@
                              (option 'author String))
         "Close a session: stamp it, count the actions, release the board. decision answers the acceptance condition the run declared and is required when there is one: met, not-met or undecided. A run closed met while an action failed or stayed unknown answers conflict: true - that is allowed, the surface prints it."
         'write handler/session-close)
+    (op 'session_sign (list (schema-parameter 'session String)
+                            (schema-parameter 'author String)
+                            (option 'note String)
+                            (option 'answer String))
+        "A second person signs a closed run: answer agreed or disputed, with a note. Either answer seals the archive - a signed run takes no further action, note or close - and the signer must be someone other than the person who closed it. This is the review step: the runner judges, someone else makes it final."
+        'write handler/session-sign)
     (op 'session_diff (list (schema-parameter 'a String) (schema-parameter 'b String))
-        "Compare two archived sessions of the same board action by action: the same index lines up, and each row is named same, changed (operation, verdict, reason or message differ), added (only in b) or removed (only in a). Use it for \"this boot took 7 s, that one 26 min\"."
+        "Compare two archived sessions of the same board action by action: rows line up by what the action was (not by its index, so an inserted step does not shift the rest), and each row is named same, changed (operation, verdict, reason or message differ), added (only in b) or removed (only in a). Use it for \"this boot took 7 s, that one 26 min\"."
         'read handler/session-diff)
     (op 'evidence_show (list (schema-parameter 'id String))
         "The stored evidence behind an action: the operation's full answer, kept by id and readable without the board."

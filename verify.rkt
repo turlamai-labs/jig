@@ -198,6 +198,14 @@
                                                  "decision" "met"
                                                  "author" "verify"
                                                  "note" "status answered, flash refused before the target"))]
+                        ;; A second person makes it final, and the run stops
+                        ;; taking anything: this is the review step.
+                        [_sign (op-result "session_sign"
+                                          (hash "session" sid
+                                                "author" "reviewer"
+                                                "answer" "agreed"
+                                                "note" "the evidence carries the claim"))]
+                        [sealed-note (op-error-code "session_note" (hash "session" sid "text" "late"))]
                         [replay (op-result "session_show" (hash "session" sid))]
                         [evidence (op-result "evidence_show"
                                              (hash "id" (car (hash-ref (hash-ref fail-act 'action)
@@ -212,6 +220,8 @@
                         [sid2 (hash-ref run2 'id)]
                         [_act (op-result "session_act" (hash "session" sid2 "op" "ccs_status" "params" "{}"))]
                         [closed2 (op-result "session_close" (hash "session" sid2 "decision" "undecided"))]
+                        ;; The person who closed the run cannot also sign it.
+                        [self-sign (op-error-code "session_sign" (hash "session" sid2 "author" "person"))]
                         [diff (op-result "session_diff" (hash "a" sid "b" sid2))]
                         [boards (op-result "board_list" (hash))]
                         [rows (hash-ref closed 'summary)]
@@ -244,6 +254,12 @@
                         (eq? #t (hash-ref closed 'conflict))
                         (equal? "closed" (hash-ref (hash-ref replay 'session) 'status))
                         (equal? "met" (hash-ref (hash-ref replay 'session) 'decision))
+                        ;; Signed off by a second person; the archive then
+                        ;; refuses a late note, and a closer cannot sign.
+                        (equal? "reviewer" (hash-ref (hash-ref replay 'session) 'signedBy))
+                        (eq? #t (hash-ref (hash-ref replay 'session) 'sealed))
+                        (equal? "session-sealed" sealed-note)
+                        (equal? "session-self-signed" self-sign)
                         (= 3 (hash-ref rows 'actions))
                         (>= (hash-ref rows 'fail) 2)
                         (let ([p (hash-ref evidence 'payload)])

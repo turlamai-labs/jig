@@ -238,6 +238,59 @@
   (check-equal? (length (hash-ref (ok-value "session_show" (hash "session" auto-id)) "actions")) 3)
   (ok-value "session_close" (hash "session" other-id))
 
+  ;; An inserted step does not push the later rows into `changed`: the two runs
+  ;; are aligned by what the action was, not by where it landed.
+  (define align-a (ok-value "session_open" (hash "holder" "person")))
+  (define align-b (ok-value "session_open" (hash "holder" "person")))
+  (ok-value "session_act" (hash "session" (hash-ref align-a "id") "op" "tools_list"))
+  (ok-value "session_act" (hash "session" (hash-ref align-a "id") "op" "ccs_status"))
+  (ok-value "session_act" (hash "session" (hash-ref align-b "id") "op" "iar_status"))
+  (ok-value "session_act" (hash "session" (hash-ref align-b "id") "op" "tools_list"))
+  (ok-value "session_act" (hash "session" (hash-ref align-b "id") "op" "ccs_status"))
+  (define aligned (hash-ref (ok-value "session_diff" (hash "a" (hash-ref align-a "id")
+                                                          "b" (hash-ref align-b "id")))
+                            "rows"))
+  (check-equal? (map (lambda (r) (hash-ref r "status")) aligned) '("added" "same" "same"))
+  (check-false (hash-ref (first aligned) "a"))
+  (check-equal? (hash-ref (hash-ref (first aligned) "b") "op") "iar_status")
+  (check-equal? (hash-ref (hash-ref (second aligned) "a") "op") "tools_list")
+  (check-equal? (hash-ref (hash-ref (second aligned) "b") "op") "tools_list")
+  (ok-value "session_close" (hash "session" (hash-ref align-a "id") "decision" "undecided"))
+  (ok-value "session_close" (hash "session" (hash-ref align-b "id") "decision" "undecided"))
+
+  ;; ---- the sign-off freezes the run ---------------------------------------
+
+  (define signed-run (ok-value "session_open" (hash "holder" "claude-code")))
+  (define signed-id (hash-ref signed-run "id"))
+  (ok-value "session_act" (hash "session" signed-id "op" "tools_list"))
+  ;; An open run cannot be signed: the judgement comes first.
+  (check-equal? (error-code "session_sign" (hash "session" signed-id "author" "reviewer"))
+                "session-open")
+  (ok-value "session_close" (hash "session" signed-id "decision" "met" "author" "alice"))
+  ;; The person who closed it cannot also sign it off.
+  (check-equal? (error-code "session_sign" (hash "session" signed-id "author" "alice"))
+                "session-self-signed")
+  (check-equal? (error-code "session_sign" (hash "session" signed-id "author" "reviewer"
+                                                "answer" "maybe"))
+                "err-arg")
+  (define signature (ok-value "session_sign" (hash "session" signed-id
+                                                   "author" "reviewer"
+                                                   "answer" "disputed"
+                                                   "note" "the evidence does not carry the claim")))
+  (check-equal? (hash-ref signature "signedAnswer") "disputed")
+  (check-true (hash-ref signature "sealed"))
+  (check-equal? (hash-ref (hash-ref (ok-value "session_show" (hash "session" signed-id)) "session")
+                          "signedBy")
+                "reviewer")
+  ;; A signed run takes nothing more: no action, no note, no second close, no
+  ;; second signature.
+  (check-equal? (error-code "session_act" (hash "session" signed-id "op" "tools_list")) "session-sealed")
+  (check-equal? (error-code "session_note" (hash "session" signed-id "text" "late")) "session-sealed")
+  (check-equal? (error-code "session_close" (hash "session" signed-id "decision" "not-met")) "session-sealed")
+  (check-equal? (error-code "session_sign" (hash "session" signed-id "author" "someone")) "session-sealed")
+  (check-true (hash-ref (hash-ref (ok-value "session_show" (hash "session" signed-id)) "session")
+                        "sealed"))
+
   ;; A timeout is unknown, not fail: the deadline ran out, the target did not
   ;; answer the question.
   (check-equal? (verdict-label (verdict-of-error-code "err-ccs-timeout" "waited")) "unknown")

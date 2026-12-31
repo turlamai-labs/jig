@@ -84,13 +84,16 @@ can be repeated and compared instead of hoped for.
    environment does.
 2. **Replay.** An archived run opens with no board attached, and two runs
    of the same board compare line by line (`same`, `changed`, `added`,
-   `removed`) in the window and from the CLI. **Landed** — #15, #18.
-   Not yet: a diff aligned by what the action was rather than by its index.
+   `removed`) in the window and from the CLI. **Landed** — #15, #18. Rows are
+   paired by what the action was, so a step inserted in one run does not
+   shift every later row.
 3. **Plan and review.** A plan and an acceptance condition are written
    before the first action; the close answers that condition (met,
    not-met, undecided) and refuses to be silent; a `met` carrying a failed
-   action says so. **Landed** — the review round. Not yet: a review view for
-   a second person signing off, and an archive that is immutable once signed.
+   action says so. **Landed** — the review round. **Landed: the sign-off.**
+   A second person answers agreed or disputed, the signer must not be the
+   person who closed the run, and either answer seals the archive: a signed
+   run takes no further action, note or close.
 
 Breadth comes last: a toolchain is added when it has a board and a
 session, not when it has an adapter.

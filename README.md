@@ -30,7 +30,8 @@ Jig keeps the three things a tool list does not have:
   timestamp. The run being worked on is focused, so the toolchain calls an
   agent makes straight at the table (`ccs_flash`, `iar_build`) are archived
   into it: the agent keeps its own working style, the environment keeps the
-  record.
+  record. A second person then signs the closed run off — agreed or disputed —
+  and either answer seals it.
 - **Evidence.** Log lines, register and memory snapshots, stack,
   variables, serial output, durations — stored once, referenced by id.
   Every conclusion on screen points at one.

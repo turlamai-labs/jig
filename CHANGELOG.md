@@ -8,6 +8,24 @@ semver.
 
 ### Added
 
+- **A second person makes the run final.** `session_sign` takes a closed run,
+  the signer's name, a note and `answer` (`agreed` or `disputed`); either
+  answer writes `signed`, `signedBy`, `signedAnswer` and `signedNote` and
+  **seals** the archive: from then on `session_act`, `session_note`,
+  `session_close` and a second `session_sign` are refused with
+  `session.sealed`. An open run is refused with `session.open`, and the person
+  who closed the run cannot sign it (`session.self-signed`) — the runner
+  judges, someone else makes it final. The window gains a sign-off button on a
+  closed run, a dialog that says what signing freezes, a signed line under the
+  judgement, and a `sealed — signed off` badge.
+
+- **A diff lines up by what the action was.** `session_diff` pairs the two runs
+  with a longest common subsequence over the operation names instead of by
+  index, so one inserted step no longer pushes every later row into `changed`:
+  the inserted row is `added`, the rows after it stay `same`. Paired rows whose
+  verdict, reason or message differ are still `changed`, and unpaired leftovers
+  keep their own run's number.
+
 - **A toolchain call lands in the run, without a second call.** A run is
   focused when it opens (`_focus` in the sessions directory, set again by
   `session_act`, moved or cleared by `session_focus`). Every recorded
@@ -58,10 +76,10 @@ semver.
   `evidence_show`. `session_act` runs any operation of the table inside a
   run and records the verdict instead of raising, which is what makes a
   failed flash an archived fact rather than a lost error. `tests/bench-test.rkt`
-  (113 assertions) and a new verify gate cover the loop add board → open run
+  (132 assertions) and a new verify gate cover the loop add board → open run
   → three actions with opposite verdicts (one made straight at the operation
-  table while the run is focused) → anchored note → judged close →
-  read back → diff a second run.
+  table while the run is focused) → anchored note → judged close → second
+  person's sign-off sealing it → read back → diff a second run.
 
 - **Three-column surface** (`public/index.html`, `public/bench.css`,
   `public/app.js`): boards, the timeline of one run, and the agent's column,

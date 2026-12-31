@@ -56,6 +56,9 @@
     ("session.unknown" "no such session" "session_list")
     ("session.closed" "session is closed" "session_open")
     ("session.decision-unstated" "acceptance condition never judged" "close the run with met, not-met or undecided")
+    ("session.open" "run is still open" "close the run first")
+    ("session.sealed" "run is signed" "open a new run to change the result")
+    ("session.self-signed" "signer is the one who closed it" "have someone else review the run")
     ("op.invalid" "bad call" "check the parameters")
     ("op.unsupported" "not supported here" "tools_list")
     ("internal.error" "internal error" "attach the session archive to the report")))
@@ -100,6 +103,9 @@
         "session-unknown" "session.unknown"
         "session-closed" "session.closed"
         "session-decision-unstated" "session.decision-unstated"
+        "session-open" "session.open"
+        "session-sealed" "session.sealed"
+        "session-self-signed" "session.self-signed"
         "err-internal" "internal.error"))
 
 (define (reason-of-error-code code)

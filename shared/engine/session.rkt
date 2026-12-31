@@ -29,10 +29,12 @@
          session-append-action!
          session-note!
          session-close!
+         session-sign!
          session-diff
          session-summary
          session-bindings
          session-required
+         session-sealed?
          session-focus!
          session-focus-clear!
          session-focused
@@ -151,6 +153,12 @@
         (list 'acceptance (hash-ref s 'acceptance ""))
         (list 'decision (hash-ref s 'decision ""))
         (list 'closedBy (hash-ref s 'closedBy ""))
+        ;; A second person closes the archive: the answer they give (agreed or
+        ;; disputed) freezes it, so a signed run takes no further action.
+        (list 'signed (hash-ref s 'signed ""))
+        (list 'signedBy (hash-ref s 'signedBy ""))
+        (list 'signedAnswer (hash-ref s 'signedAnswer ""))
+        (list 'signedNote (hash-ref s 'signedNote ""))
         ;; `bindings` holds pairs and a lone pair reads back like the field
         ;; itself, so its value is always one list of pairs.
         (list 'bindings (for/list ([(k v) (in-hash (hash-ref s 'bindings (hash)))])
@@ -183,6 +191,10 @@
         'acceptance (let ([a (hash-ref f 'acceptance "")]) (if (string? a) a ""))
         'decision (let ([d (hash-ref f 'decision "")]) (if (string? d) d ""))
         'closedBy (let ([c (hash-ref f 'closedBy "")]) (if (string? c) c ""))
+        'signed (let ([v (hash-ref f 'signed "")]) (if (string? v) v ""))
+        'signedBy (let ([v (hash-ref f 'signedBy "")]) (if (string? v) v ""))
+        'signedAnswer (let ([v (hash-ref f 'signedAnswer "")]) (if (string? v) v ""))
+        'signedNote (let ([v (hash-ref f 'signedNote "")]) (if (string? v) v ""))
         'bindings (for/hash ([pair (in-list (hash-ref f 'bindings '()))])
                      (values (car pair) (cadr pair)))
         'actions (for/list ([a (in-list (form-children form 'actions))]
@@ -234,6 +246,14 @@
 (define (session-required id)
   (or (session-read (format "~a" id)) (raise-jig-error 'session-unknown (format "~a" id))))
 
+;; A signed run is final: it takes no action, no note and no second judgement.
+(define (session-sealed? s)
+  (non-empty-string? (hash-ref s 'signed "")))
+
+(define (refuse-sealed s)
+  (when (session-sealed? s)
+    (raise-jig-error 'session-sealed (hash-ref s 'id))))
+
 (define (session-list [limit 20])
   (define files
     (with-handlers ([exn:fail? (lambda (_) '())])
@@ -268,6 +288,10 @@
                   'acceptance (or acceptance "")
                   'decision ""
                   'closedBy ""
+                  'signed ""
+                  'signedBy ""
+                  'signedAnswer ""
+                  'signedNote ""
                   'bindings (clean-bindings (or bindings (hash)))
                   'actions '()
                   'notes '()))
@@ -311,6 +335,7 @@
 
 (define (session-append-action! id action)
   (define s (session-required id))
+  (refuse-sealed s)
   (define actions (hash-ref s 'actions '()))
   (define numbered (hash-set action 'n (add1 (length actions))))
   (define updated (hash-set s 'actions (append actions (list numbered))))
@@ -324,6 +349,7 @@
 
 (define (session-note! id text author [anchors '()])
   (define s (session-required id))
+  (refuse-sealed s)
   (define note (hash 'at (stamp) 'author author 'text text 'anchors anchors))
   (session-write! (hash-set s 'notes (append (hash-ref s 'notes '()) (list note))))
   note)
@@ -344,6 +370,7 @@
 ;; undecided; a run that quietly ends leaves the next person guessing.
 (define (session-close! id note [decision ""] [author "person"])
   (define s (session-required id))
+  (refuse-sealed s)
   (when (equal? (hash-ref s 'status "open") "closed")
     (raise-jig-error 'session-closed id))
   (define acceptance (hash-ref s 'acceptance ""))
@@ -373,18 +400,75 @@
   (hash 'session (hash-ref s 'id) 'summary summary 'path (path->string (session-path id))
         'acceptance acceptance 'decision wanted 'conflict conflict))
 
+;; ---- sign-off --------------------------------------------------------------
+
+;; Closing a run is the runner's judgement; the sign-off is the second person's.
+;; It answers agreed or disputed, and either way the archive stops changing:
+;; a signed run is the thing that gets handed to someone else.
+(define signatures '("agreed" "disputed"))
+
+(define (session-sign! id author note [answer "agreed"])
+  (define s (session-required id))
+  (refuse-sealed s)
+  (when (equal? (hash-ref s 'status "open") "open")
+    (raise-jig-error 'session-open id))
+  (when (not (member answer signatures))
+    (raise-jig-error 'err-arg (format "~a: sign it agreed or disputed" answer)))
+  (when (equal? author (hash-ref s 'closedBy ""))
+    (raise-jig-error 'session-self-signed
+                     (format "~a closed it as ~a" id (hash-ref s 'closedBy ""))))
+  (define signed (hash-set* s 'signed (stamp)
+                                'signedBy author
+                                'signedAnswer answer
+                                'signedNote note))
+  (session-write! signed)
+  (hash 'session id
+        'signed (hash-ref signed 'signed)
+        'signedBy author
+        'signedAnswer answer
+        'sealed #t
+        'decision (hash-ref s 'decision "")
+        'path (path->string (session-path id))))
+
 ;; ---- diff ------------------------------------------------------------------
 
-;; Two runs of the same board compared action by action. Same index lines
-;; up; a difference is named instead of left to the eye: `same`, `changed`
-;; (operation, verdict, reason or message differ), `added` (only in b) and
-;; `removed` (only in a).
+;; Two runs of the same board compared action by action. They are aligned by
+;; what the action *was*, not by where it landed: one inserted step must not
+;; push every later row into `changed`. The pairing is a longest common
+;; subsequence over the operation names; what is left over is `added` (only in
+;; b) or `removed` (only in a), and a paired row whose verdict, reason or
+;; message differs is `changed`.
+(define (action-op a) (hash-ref a 'op ""))
+
+(define (align-pairs as bs)
+  (define m (length as))
+  (define n (length bs))
+  (define av (list->vector as))
+  (define bv (list->vector bs))
+  (define (op-at v i) (action-op (vector-ref v i)))
+  ;; lengths of the longest common suffix, filled from the bottom right
+  (define dp (for/vector ([_ (in-range (add1 m))]) (make-vector (add1 n) 0)))
+  (for ([i (in-range (sub1 m) -1 -1)])
+    (for ([j (in-range (sub1 n) -1 -1)])
+      (vector-set! (vector-ref dp i) j
+                   (if (equal? (op-at av i) (op-at bv j))
+                       (add1 (vector-ref (vector-ref dp (add1 i)) (add1 j)))
+                       (max (vector-ref (vector-ref dp (add1 i)) j)
+                            (vector-ref (vector-ref dp i) (add1 j)))))))
+  (let loop ([i 0] [j 0] [acc '()])
+    (cond
+      [(or (= i m) (= j n)) (reverse acc)]
+      [(equal? (op-at av i) (op-at bv j)) (loop (add1 i) (add1 j) (cons (cons i j) acc))]
+      [(>= (vector-ref (vector-ref dp (add1 i)) j)
+           (vector-ref (vector-ref dp i) (add1 j)))
+       (loop (add1 i) j acc)]
+      [else (loop i (add1 j) acc)])))
+
 (define (session-diff a-id b-id)
   (define a (session-required a-id))
   (define b (session-required b-id))
   (define as (hash-ref a 'actions '()))
   (define bs (hash-ref b 'actions '()))
-  (define n (max (length as) (length bs)))
   (define (face v)
     (and v (hash 'n (hash-ref v 'n 0)
                  'op (hash-ref v 'op "")
@@ -399,15 +483,31 @@
          (equal? (hash-ref x 'verdict) (hash-ref y 'verdict))
          (equal? (hash-ref x 'reason) (hash-ref y 'reason))
          (equal? (hash-ref x 'message) (hash-ref y 'message))))
-  (for/list ([i (in-range n)])
-    (define x (and (< i (length as)) (face (list-ref as i))))
-    (define y (and (< i (length bs)) (face (list-ref bs i))))
-    (hash 'n (add1 i)
-          'a x
-          'b y
-          'status (cond [(not x) "added"]
-                        [(not y) "removed"]
-                        [(same-face? x y) "same"]
-                        [else "changed"]))))
+  (define pairs (align-pairs as bs))
+  (let loop ([i 0] [j 0] [pairs pairs] [rows '()])
+    (define (row a-face b-face status)
+      (hash 'n (add1 (length rows)) 'a a-face 'b b-face 'status status))
+    (cond
+      [(>= i (length as))
+       (reverse (append (reverse (for/list ([k (in-range j (length bs))])
+                                   (row #f (face (list-ref bs k)) "added")))
+                        rows))]
+      [(>= j (length bs))
+       (reverse (append (reverse (for/list ([k (in-range i (length as))])
+                                   (row (face (list-ref as k)) #f "removed")))
+                        rows))]
+      [(and (pair? pairs) (= i (caar pairs)) (= j (cdar pairs)))
+       (define x (face (list-ref as i)))
+       (define y (face (list-ref bs j)))
+       (loop (add1 i) (add1 j) (cdr pairs)
+             (cons (row x y (if (same-face? x y) "same" "changed")) rows))]
+      ;; Nothing pairs here: an action of b that a's next paired action does
+      ;; not follow is added; a's is removed, and a later pair still lines up.
+      ;; Once no pair is left, the run that had those actions is emptied first.
+      [(or (and (pair? pairs) (> (caar pairs) i))
+           (and (null? pairs) (< i (length as))))
+       (loop (add1 i) j pairs (cons (row (face (list-ref as i)) #f "removed") rows))]
+      [else
+       (loop i (add1 j) pairs (cons (row #f (face (list-ref bs j)) "added") rows))])))
 
 (define (session-bindings s) (hash-ref s 'bindings (hash)))
