@@ -13,7 +13,7 @@ Start with `raco glaze inspect --json`; run `raco glaze schema check --json` bef
 | 入口 | 技术栈 | 目录 | 状态 |
 |---|---|---|---|
 | 桌面（Windows / macOS arm64 / Linux） | Glaze 线 + 原生 WebView 宿主 | `main.rkt`、`public/` | 可用（三栏台面：板 / 时间轴 / Agent） |
-| agent 入口（CLI） | Keel 操作表 + `keel/cli` | `app/cli.rkt` | 可用（63 个操作） |
+| agent 入口（CLI） | Keel 操作表 + `keel/cli` | `app/cli.rkt` | 可用（65 个操作） |
 | agent 入口（MCP） | 同一张操作表 + `mcp-stdio` | `app/mcp.rkt` | 可用 |
 
 核心用例在 `shared/engine/ops.rkt` 的操作表上，CLI 与 MCP 都只是它的适配层；新增 agent 能力先加进操作表，按 `verdict`/`reason` 契约返回。

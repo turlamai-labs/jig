@@ -118,6 +118,9 @@
    'bench-anchors "锚点（动作序号）"
    'bench-add-note "记录结论"
    'bench-agent-empty "这次运行还没有结论。没有锚点的话会被读的人当成一句断言，这正是重点。"
+   'bench-export "导出这次运行"
+   'bench-export-hint "把这次运行写成一个 Markdown 文件：不装 Jig 也能读，附到工单里或直接邮件发出去。"
+   'bench-export-done "已写到 ~a"
 
    ;; ---- 错误 ----
    'err-arg "参数没有指向任何目标或配置。"

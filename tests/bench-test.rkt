@@ -291,6 +291,39 @@
   (check-true (hash-ref (hash-ref (ok-value "session_show" (hash "session" signed-id)) "session")
                         "sealed"))
 
+  ;; ---- the run leaves the tool ---------------------------------------------
+
+  ;; A sealed run still exports: the seal stops edits, not copies. The file is
+  ;; readable without Jig, which is the point of handing it to someone else.
+  (define exported (ok-value "session_export" (hash "session" signed-id)))
+  (check-true (file-exists? (string->path (hash-ref exported "path"))))
+  (check-equal? (hash-ref exported "sealed") #t)
+  (define markdown (file->string (string->path (hash-ref exported "path"))))
+  (check-true (string-contains? markdown (format "# Run ~a" signed-id)))
+  (check-true (string-contains? markdown "- signed: DISPUTED by reviewer"))
+  (check-true (string-contains? markdown "the evidence does not carry the claim"))
+  (check-true (string-contains? markdown "- decision: met · by alice"))
+  (check-true (string-contains? markdown "| 1 | "))
+  (check-true (string-contains? markdown (format "jig session_show session=~a" signed-id)))
+  ;; A pipe or a newline in an answer would break the table: both are flattened.
+  (define table-run (ok-value "session_open" (hash "holder" "person")))
+  (define table-id (hash-ref table-run "id"))
+  (ok-value "session_act" (hash "session" table-id "op" "tools_list"))
+  (ok-value "session_note" (hash "session" table-id "text" "a | b" "anchors" "1"))
+  (define table-path (build-path root "exports" "named.md"))
+  (define named (ok-value "session_export" (hash "session" table-id
+                                                 "path" (path->string table-path))))
+  (check-equal? (hash-ref named "path") (path->string table-path))
+  (define table-md (file->string table-path))
+  (check-true (string-contains? table-md "a | b"))
+  (check-false (string-contains? table-md "| a | b |"))
+  ;; Nothing invented for a run that has nothing: the sections still appear.
+  (check-true (string-contains? table-md "## Evidence"))
+  (check-true (string-contains? table-md "| id | cited by |"))
+  ;; The file is UTF-8 whatever the console is: it is read on other machines.
+  (check-true (string-contains? table-md "·"))
+  (check-equal? (error-code "session_export" (hash "session" "s-no-such-run")) "session-unknown")
+
   ;; A timeout is unknown, not fail: the deadline ran out, the target did not
   ;; answer the question.
   (check-equal? (verdict-label (verdict-of-error-code "err-ccs-timeout" "waited")) "unknown")

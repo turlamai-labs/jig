@@ -43,13 +43,16 @@ Three columns, fixed order, the middle one is the product:
 | --- | --- | --- |
 | Boards | 280 px | board cards: identity, state, holder, last run; the add-board form below them |
 | Timeline | flexible | header (run, status badge, run picker, open/close, then the run-to-compare-with picker), the action bar, the actions of the current run, and the live target strip docked at its foot |
-| Agent | 380 px | the plan the agent wrote, the acceptance condition it is judged against, that judgement, the sign-off that makes it final, the conclusions with their anchors, the run's summary |
+| Agent | 380 px | the plan the agent wrote, the acceptance condition it is judged against, that judgement, the sign-off that makes it final, the conclusions with their anchors, the run's summary, and the button that exports the run as one file |
 
 A timeline row, in this order, never rearranged: time · action · verdict
 chip · duration · one-line result. Expanded, it shows the reason key, what
 would settle it, the exact `jig … --flag` call, and the evidence ids it
 produced, each of which opens the evidence pane without leaving the
-timeline. Rows are the only place `verdict` colours appear in bulk.
+timeline. Rows are the only place `verdict` colours appear in bulk. The
+duration cell carries a fixed 28 px track before the number, filled by the
+action's share of the run: fixed so the column never shifts, share so the
+slow step is visible before it is read.
 
 A compared row keeps the same five columns, with the status where the time
 goes: same · changed · added · removed, then the operation, then both
@@ -158,11 +161,21 @@ measurements stand as history for the window that shipped them.
   the answer) and still leaves a run behind. `session_act` remains for the
   case where the caller wants the archive's bindings filled in — and to keep
   an action recorded once, not twice.
+- **A run is handed over as one file, not a link.** `Export run` writes the
+  whole run as Markdown — plan, actions with verdicts and reasons, conclusions
+  with anchors, the commands to replay it — and the button names the file it
+  wrote. The reader does not need Jig, a board, or this machine; a sealed run
+  exports like any other, because the seal stops edits, not copies.
+- **Slow is shown as slow.** Each row's duration sits beside a small track
+  filled by that action's share of the run, so the eighteen second flash is a
+  full bar and the millisecond read is a stub before either number is read.
+  The number stays exact beside it.
 
 ## Still open
 
 - The live target strip: it reads the engine, but no probe has been attached
   to it on a bench of this machine yet.
-- Nothing in the window plays back an action's timing over the run (a scrub
-  bar); the durations are in the rows, not on a clock.
+- Timing is shown as share of the run, not as a clock: there is no scrub bar
+  over the run's duration. That waits for a trapped 40-action run, where
+  "where was the time" becomes a question the eye cannot answer alone.
 

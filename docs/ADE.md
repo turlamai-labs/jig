@@ -62,8 +62,12 @@ action has an input, a `verdict`, a `reason`, evidence ids and a
 duration. A session can be:
 
 - **archived** — written to disk as one readable file
-- **replayed** — reopened, scrubbed, and read without a board attached
+- **replayed** — reopened and read without a board attached; each action's
+  duration shows as its share of the run, so slow reads as slow
 - **diffed** — two sessions of the same board compared action by action
+- **exported** — one Markdown file carrying the plan, the actions, the
+  verdicts, the conclusions and the commands to replay them, for anyone who
+  does not run Jig
 
 A session outlives the process, the IDE and the agent. That is the point:
 an agent's next attempt starts from a record, not from zero.

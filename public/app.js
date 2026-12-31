@@ -317,6 +317,7 @@ function closeWith(decision) {
 
 function selectSession(id) {
   DIFF = null;
+  $('exportPath').textContent = '';
   if (!id) { CURRENT = null; renderSession(); return Promise.resolve(); }
   return op('session_show', { session: id }).then(function (r) {
     CURRENT = r;
@@ -393,6 +394,7 @@ function renderSession() {
   $('opSel').disabled = !open || !!DIFF;
   $('sessionCloseBtn').disabled = !open;
   $('noteBtn').disabled = !CURRENT;
+  $('exportBtn').disabled = !CURRENT;
   renderDiffPicker();
   $('diffNote').hidden = !DIFF;
 
@@ -436,7 +438,8 @@ function renderSession() {
     rows.forEach(function (r) { list.appendChild(renderDiffRow(r)); });
   } else {
     var actions = CURRENT.actions || [];
-    actions.forEach(function (a) { list.appendChild(renderRow(a)); });
+    var total = (CURRENT.session.summary || {}).seconds || 0;
+    actions.forEach(function (a) { list.appendChild(renderRow(a, total)); });
   }
 
   var sum = CURRENT.session.summary || {};
@@ -529,6 +532,22 @@ function openSignDialog() {
   $('signDialog').showModal();
 }
 
+// The run leaving the tool: one Markdown file with the plan, every action and
+// its verdict, the conclusions and the commands to replay it. It is written
+// beside the archive, so nothing is asked and nothing is overwritten.
+function exportRun() {
+  if (!CURRENT) return;
+  var id = CURRENT.session.id;
+  $('exportBtn').disabled = true;
+  op('session_export', { session: id }).then(function (r) {
+    $('exportPath').textContent = r.path;
+    $('exportPath').title = r.path;
+    setStatus(fmt('bench-export-done', r.path));
+  }).catch(function () {}).then(function () {
+    $('exportBtn').disabled = !CURRENT;
+  });
+}
+
 function signWith(answer) {
   if (!CURRENT) return;
   var author = $('signAuthor').value.trim();
@@ -543,7 +562,21 @@ function signWith(answer) {
   }).then(loadSessions).catch(function () {});
 }
 
-function renderRow(a) {
+// A flash takes eighteen seconds and a read takes one millisecond. The bar
+// makes that gap visible at a glance; the number beside it keeps it exact.
+function durationCell(seconds, total) {
+  var cell = text('span', 'row-dur');
+  var track = text('span', 'row-track');
+  var fill = text('i');
+  var share = total > 0 ? Math.min(1, (seconds || 0) / total) : 0;
+  fill.style.width = (seconds > 0 ? Math.max(6, share * 100) : 0) + '%';
+  track.appendChild(fill);
+  cell.appendChild(track);
+  cell.appendChild(text('span', null, duration(seconds)));
+  return cell;
+}
+
+function renderRow(a, total) {
   var li = text('li', 'row ' + (a.verdict || 'unknown'));
   li.setAttribute('aria-expanded', 'false');
 
@@ -551,7 +584,7 @@ function renderRow(a) {
   line.appendChild(text('span', 'row-time', shortTime(a.at)));
   line.appendChild(text('span', 'row-op', a.op));
   line.appendChild(chip(a.verdict));
-  line.appendChild(text('span', 'row-dur', duration(a.seconds)));
+  line.appendChild(durationCell(a.seconds, total));
   line.appendChild(text('span', 'row-result', a.message || a.reason || ''));
   li.appendChild(line);
 
@@ -767,6 +800,8 @@ function applyStrings() {
   $('noteAnchors').placeholder = t('bench-anchors');
   $('noteBtn').textContent = t('bench-add-note');
   $('agentEmpty').textContent = t('bench-agent-empty');
+  $('exportBtn').textContent = t('bench-export');
+  $('exportBtn').title = t('bench-export-hint');
   $('lblCloseNote').textContent = t('bench-close-note');
   $('closeMetBtn').textContent = t('bench-close-met');
   $('closeNotMetBtn').textContent = t('bench-close-not-met');
@@ -824,6 +859,7 @@ function boot() {
   $('closeUndecidedBtn').addEventListener('click', function () { closeWith('undecided'); });
   $('actBtn').addEventListener('click', runAction);
   $('noteBtn').addEventListener('click', addNote);
+  $('exportBtn').addEventListener('click', exportRun);
   $('refreshBtn').addEventListener('click', function () {
     loadBoards(); loadSessions();
     if (CURRENT) selectSession(CURRENT.session.id);
