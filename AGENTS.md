@@ -12,8 +12,8 @@ Start with `raco glaze inspect --json`; run `raco glaze schema check --json` bef
 
 | 入口 | 技术栈 | 目录 | 状态 |
 |---|---|---|---|
-| 桌面（Windows / macOS arm64 / Linux） | Glaze 线 + 原生 WebView 宿主 | `main.rkt`、`public/` | 可用（每工具链一面板的旧壳，三栏台面待做） |
-| agent 入口（CLI） | Keel 操作表 + `keel/cli` | `app/cli.rkt` | 可用（23 个操作） |
+| 桌面（Windows / macOS arm64 / Linux） | Glaze 线 + 原生 WebView 宿主 | `main.rkt`、`public/` | 可用（三栏台面：板 / 时间轴 / Agent） |
+| agent 入口（CLI） | Keel 操作表 + `keel/cli` | `app/cli.rkt` | 可用（63 个操作） |
 | agent 入口（MCP） | 同一张操作表 + `mcp-stdio` | `app/mcp.rkt` | 可用 |
 
 核心用例在 `shared/engine/ops.rkt` 的操作表上，CLI 与 MCP 都只是它的适配层；新增 agent 能力先加进操作表，按 `verdict`/`reason` 契约返回。
@@ -35,7 +35,7 @@ racket verify.rkt
 bash scripts/check-release-version.sh
 ```
 
-`tests/bench-test.rkt` 盖的是三个一等对象：板子的租约与占用、会话档案的写入与回读、判定的三态与原因键，全部在临时数据目录里跑，不碰本机档案。`verify.rkt` 的 bench 门自己走一遍「加板 → 开会话 → 两个相反判定 → 带锚点的结论 → 关会话 → 脱离板子回读」，跑完把临时板子删掉。
+`tests/bench-test.rkt` 盖的是三个一等对象：板子的租约与占用、会话档案的写入与回读、判定的三态与原因键，全部在临时数据目录里跑，不碰本机档案。`verify.rkt` 的 bench 门自己走一遍「加板 → 开会话 → 一个 ok 动作、一个经 `session_act` 的失败动作、一个直接调操作表的失败动作 → 带锚点的结论 → 关会话 → 第二人签字封存（此后写不进）→ 脱离板子回读 → 与第二次运行对齐 diff」，跑完把临时板子删掉。
 
 单元测试只对着假进程和假服务跑，CI 机器上没有厂商工具。厂商工具的真实证据来自装了它们的机器：`racket scripts/real-tools.rkt [工程.ewp]`（有 CCS 开着就查调试服务，有 IAR 就真实编译并尝试下载，没装的报 SKIP）。改了适配器就在 Windows 开发机上跑一次，把结果写进 PR。
 
@@ -46,6 +46,8 @@ bash scripts/check-release-version.sh
 - 三态判定：动作返回 `verdict`（`ok` / `fail` / `unknown`）与稳定 `reason` 键；不从厂商输出文本里猜成败，`reason` 词表入仓并被测试。
 - 板是稀缺资源：一次会话独占一块板，占用带持有者与租约；会话结束、进程死掉都要能释放。
 - 会话留档：一次会话写成一个可读档案（动作、判定、证据、耗时），可回放、可 diff；这是产品而不是调试日志。
+- 档案由环境写：聚焦的那次会话接住工具链直接调用（`ccs_flash` 等），Agent 不需要额外的记录步骤；显式路径（`session_act`）不得重复记一条。
+- 判定要有人复核：关档是执行者的判定，签字是另一个人的；签字后档案封存，不再接受动作、结论或再次关档。
 - 失败有据：操作失败时把厂商工具的真实输出（IDE 日志行、dslite 输出）存成 evidence 并在 `detail` 里引用，不以“超时”代替原因。
 - 主机支持按事实表声明（`discover.rkt` 的 `platforms`），未在目标系统实测的能力不写进支持矩阵。
 - 单元测试不碰真实探针与板子：CCS 服务用假 HTTP 注入，子进程用 `current-run-process` 注入。

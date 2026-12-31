@@ -169,6 +169,132 @@
   ;; no acceptance condition it closes without a decision.
   (define loose (ok-value "session_open" (hash "holder" "person")))
   (check-equal? (hash-ref loose "board") "")
-  (check-equal? (hash-ref (ok-value "session_close" (hash "session" (hash-ref loose "id"))) "decision") ""))
+  (check-equal? (hash-ref (ok-value "session_close" (hash "session" (hash-ref loose "id"))) "decision") "")
+
+  ;; ---- the focused run takes what the toolchain does ----------------------
+
+  ;; An agent that calls the toolchain directly - ccs_flash, iar_build, no
+  ;; session_act in between - still gets an action with a verdict, because the
+  ;; environment writes the run it is focused on.
+  (define auto-run (ok-value "session_open" (hash "board" "lp-am261-left-bench"
+                                                  "holder" "claude-code"
+                                                  "acceptance" "the probe answers")))
+  (define auto-id (hash-ref auto-run "id"))
+  (check-equal? (hash-ref (hash-ref (ok-value "session_show" (hash "session" auto-id)) "session")
+                          "focused")
+                #t)
+  (check-true (hash-ref (first (filter (lambda (s) (equal? (hash-ref s "id") auto-id))
+                                       (hash-ref (ok-value "session_list" (hash)) "sessions")))
+                        "focused"))
+
+  (define direct (call-operation jig-operations "ccs_flash"
+                                 (hash "ccxml" "Z:/no/such.ccxml" "image" "Z:/no/app.out")))
+  (check-false (call-result-ok? direct))
+  (define archived (hash-ref (app-error-data (call-result-value direct)) "archived"))
+  (check-true (hash? archived))
+  (check-equal? (hash-ref archived "session") auto-id)
+  (check-equal? (hash-ref archived "verdict") "fail")
+  (check-true (reason-known? (hash-ref archived "reason")))
+  (check-equal? (hash-ref archived "n") 1)
+
+  ;; The row is in the archive, anchored to evidence, without a second call.
+  (define auto-show (ok-value "session_show" (hash "session" auto-id)))
+  (check-equal? (length (hash-ref auto-show "actions")) 1)
+  (check-equal? (hash-ref (first (hash-ref auto-show "actions")) "op") "ccs_flash")
+  (check-equal? (hash-ref (first (hash-ref auto-show "actions")) "reason") (hash-ref archived "reason"))
+  (check-true (non-empty-string?
+               (hash-ref (ok-value "evidence_show"
+                                   (hash "id" (car (hash-ref (first (hash-ref auto-show "actions")) "evidence"))))
+                         "payload")))
+
+  ;; The explicit path writes one row, not two: the operation is not also
+  ;; archived on its way through session_act.
+  (ok-value "session_act" (hash "session" auto-id "op" "ccs_flash"
+                                "params" "{\"ccxml\":\"Z:/no/such.ccxml\",\"image\":\"Z:/no/app.out\"}"))
+  (check-equal? (length (hash-ref (ok-value "session_show" (hash "session" auto-id)) "actions")) 2)
+
+  ;; A different run focused: the next call lands there instead.
+  (define other (ok-value "session_open" (hash "holder" "person")))
+  (define other-id (hash-ref other "id"))
+  (check-equal? (hash-ref (ok-value "session_focus" (hash "session" auto-id)) "focused") auto-id)
+  (void (call-operation jig-operations "iar_build" (hash "project" "Z:/no/such.ewp")))
+  (check-equal? (length (hash-ref (ok-value "session_show" (hash "session" auto-id)) "actions")) 3)
+  (check-equal? (length (hash-ref (ok-value "session_show" (hash "session" other-id)) "actions")) 0)
+
+  ;; Nothing focused: the toolchain call is a call, and no run takes it.
+  (check-equal? (hash-ref (ok-value "session_focus" (hash)) "focused") "")
+  (void (call-operation jig-operations "iar_build" (hash "project" "Z:/no/such.ewp")))
+  (check-equal? (length (hash-ref (ok-value "session_show" (hash "session" auto-id)) "actions")) 3)
+
+  ;; Closing the focused run stops the writing: the pointer never outlives it.
+  (ok-value "session_close" (hash "session" auto-id "decision" "not-met" "note" "no image"))
+  (check-false (file-exists? (build-path (sessions-dir) "_focus")))
+  (check-equal? (hash-ref (hash-ref (ok-value "session_show" (hash "session" auto-id)) "session")
+                          "focused")
+                #f)
+  (check-equal? (error-code "session_focus" (hash "session" auto-id)) "session-closed")
+  (check-equal? (error-code "session_focus" (hash "session" "s-no-such-run")) "session-unknown")
+  (void (call-operation jig-operations "iar_build" (hash "project" "Z:/no/such.ewp")))
+  (check-equal? (length (hash-ref (ok-value "session_show" (hash "session" auto-id)) "actions")) 3)
+  (ok-value "session_close" (hash "session" other-id))
+
+  ;; An inserted step does not push the later rows into `changed`: the two runs
+  ;; are aligned by what the action was, not by where it landed.
+  (define align-a (ok-value "session_open" (hash "holder" "person")))
+  (define align-b (ok-value "session_open" (hash "holder" "person")))
+  (ok-value "session_act" (hash "session" (hash-ref align-a "id") "op" "tools_list"))
+  (ok-value "session_act" (hash "session" (hash-ref align-a "id") "op" "ccs_status"))
+  (ok-value "session_act" (hash "session" (hash-ref align-b "id") "op" "iar_status"))
+  (ok-value "session_act" (hash "session" (hash-ref align-b "id") "op" "tools_list"))
+  (ok-value "session_act" (hash "session" (hash-ref align-b "id") "op" "ccs_status"))
+  (define aligned (hash-ref (ok-value "session_diff" (hash "a" (hash-ref align-a "id")
+                                                          "b" (hash-ref align-b "id")))
+                            "rows"))
+  (check-equal? (map (lambda (r) (hash-ref r "status")) aligned) '("added" "same" "same"))
+  (check-false (hash-ref (first aligned) "a"))
+  (check-equal? (hash-ref (hash-ref (first aligned) "b") "op") "iar_status")
+  (check-equal? (hash-ref (hash-ref (second aligned) "a") "op") "tools_list")
+  (check-equal? (hash-ref (hash-ref (second aligned) "b") "op") "tools_list")
+  (ok-value "session_close" (hash "session" (hash-ref align-a "id") "decision" "undecided"))
+  (ok-value "session_close" (hash "session" (hash-ref align-b "id") "decision" "undecided"))
+
+  ;; ---- the sign-off freezes the run ---------------------------------------
+
+  (define signed-run (ok-value "session_open" (hash "holder" "claude-code")))
+  (define signed-id (hash-ref signed-run "id"))
+  (ok-value "session_act" (hash "session" signed-id "op" "tools_list"))
+  ;; An open run cannot be signed: the judgement comes first.
+  (check-equal? (error-code "session_sign" (hash "session" signed-id "author" "reviewer"))
+                "session-open")
+  (ok-value "session_close" (hash "session" signed-id "decision" "met" "author" "alice"))
+  ;; The person who closed it cannot also sign it off.
+  (check-equal? (error-code "session_sign" (hash "session" signed-id "author" "alice"))
+                "session-self-signed")
+  (check-equal? (error-code "session_sign" (hash "session" signed-id "author" "reviewer"
+                                                "answer" "maybe"))
+                "err-arg")
+  (define signature (ok-value "session_sign" (hash "session" signed-id
+                                                   "author" "reviewer"
+                                                   "answer" "disputed"
+                                                   "note" "the evidence does not carry the claim")))
+  (check-equal? (hash-ref signature "signedAnswer") "disputed")
+  (check-true (hash-ref signature "sealed"))
+  (check-equal? (hash-ref (hash-ref (ok-value "session_show" (hash "session" signed-id)) "session")
+                          "signedBy")
+                "reviewer")
+  ;; A signed run takes nothing more: no action, no note, no second close, no
+  ;; second signature.
+  (check-equal? (error-code "session_act" (hash "session" signed-id "op" "tools_list")) "session-sealed")
+  (check-equal? (error-code "session_note" (hash "session" signed-id "text" "late")) "session-sealed")
+  (check-equal? (error-code "session_close" (hash "session" signed-id "decision" "not-met")) "session-sealed")
+  (check-equal? (error-code "session_sign" (hash "session" signed-id "author" "someone")) "session-sealed")
+  (check-true (hash-ref (hash-ref (ok-value "session_show" (hash "session" signed-id)) "session")
+                        "sealed"))
+
+  ;; A timeout is unknown, not fail: the deadline ran out, the target did not
+  ;; answer the question.
+  (check-equal? (verdict-label (verdict-of-error-code "err-ccs-timeout" "waited")) "unknown")
+  (check-equal? (verdict-label (verdict-of-error-code "err-ccs-target" "no target")) "fail")
+  (check-equal? (verdict-reason (verdict-of-error-code "err-ccs-target")) "target.not-connected"))
 
 (delete-directory/files root #:must-exist? #f)

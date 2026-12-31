@@ -48,6 +48,14 @@ above a session. Jig stores it and shows it; it does not author it.
 All three read one session contract. The app adds no capability the CLI
 lacks, and every control on screen can print the command it just ran.
 
+The agent is not asked to book-keep. The run a bench is working on is
+*focused*; a toolchain operation called straight at the table —
+`ccs_flash`, `iar_build`, a memory read — is archived into it with its
+verdict, reason, duration and evidence, and the answer names the row. An
+agent keeps the working style it already has and still leaves a run
+behind, which is the point of being an environment layer instead of a
+tool list.
+
 ## Non-goals
 
 - **Not an agent runtime.** No model, no prompt, no key. Troupe is the
@@ -70,15 +78,22 @@ can be repeated and compared instead of hoped for.
    timeline in the app, `verdict` contract on every action. CCS is the
    first toolchain because it is the only one measured on a real board
    here; IAR and Keil answer on the same contract. **Landed** — #15.
+   **Landed: the run writes itself.** While a run is focused, the toolchain
+   operations an agent calls directly land in it with their verdict,
+   reason and evidence — the agent does not maintain the archive, the
+   environment does.
 2. **Replay.** An archived run opens with no board attached, and two runs
    of the same board compare line by line (`same`, `changed`, `added`,
-   `removed`) in the window and from the CLI. **Landed** — #15, #18.
-   Not yet: a diff aligned by what the action was rather than by its index.
+   `removed`) in the window and from the CLI. **Landed** — #15, #18. Rows are
+   paired by what the action was, so a step inserted in one run does not
+   shift every later row.
 3. **Plan and review.** A plan and an acceptance condition are written
    before the first action; the close answers that condition (met,
    not-met, undecided) and refuses to be silent; a `met` carrying a failed
-   action says so. **Landed** — the review round. Not yet: a review view for
-   a second person signing off, and an archive that is immutable once signed.
+   action says so. **Landed** — the review round. **Landed: the sign-off.**
+   A second person answers agreed or disputed, the signer must not be the
+   person who closed the run, and either answer seals the archive: a signed
+   run takes no further action, note or close.
 
 Breadth comes last: a toolchain is added when it has a board and a
 session, not when it has an adapter.

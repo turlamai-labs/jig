@@ -43,7 +43,7 @@ Three columns, fixed order, the middle one is the product:
 | --- | --- | --- |
 | Boards | 280 px | board cards: identity, state, holder, last run; the add-board form below them |
 | Timeline | flexible | header (run, status badge, run picker, open/close, then the run-to-compare-with picker), the action bar, the actions of the current run, and the live target strip docked at its foot |
-| Agent | 380 px | the plan the agent wrote, the acceptance condition it is judged against, that judgement, the conclusions with their anchors, the run's summary |
+| Agent | 380 px | the plan the agent wrote, the acceptance condition it is judged against, that judgement, the sign-off that makes it final, the conclusions with their anchors, the run's summary |
 
 A timeline row, in this order, never rearranged: time · action · verdict
 chip · duration · one-line result. Expanded, it shows the reason key, what
@@ -61,6 +61,13 @@ condition in full, one line of what the run settled, and three answers —
 met, not-met, undecided. On a closed run that line sits under the
 acceptance condition, and a `met` carrying a failed or unknown action says
 so in the warning colour instead of hiding it.
+
+The run being written into carries a chip in the header, `live — toolchain
+calls land here`, and the window re-reads it every five seconds: when an
+agent drives the board through its own agent, the rows arrive under the
+human's eyes instead of behind a refresh button. The chip is the honest
+counterpart of the archive — it says which run will take the next action,
+not that something is happening.
 
 The target strip (the selected core's PC, register deltas since the last
 action, serial tail with arrival times) wraps rather than scrolls
@@ -82,10 +89,13 @@ components reused as-is: `.panel`, `.panel-head`, `.field`, `.grid2`,
 
 The window that ships the new definition. `verify.rkt` runs the engine the
 page calls, opens a run on a throwaway board with an acceptance condition,
-records one ok and one failed action, anchors a conclusion to both, checks
-that a silent close is refused, closes it met (and reports the failure it
-carries), then opens a second, shorter run and diffs the two. It reloads
-the window so the capture shows the result.
+records one ok action, one failed action through `session_act`, and one
+failed action made straight at the operation table while the run is
+focused, anchors a conclusion to them, checks that a silent close is
+refused, closes it met (and reports the failures it carries), has a second
+person sign it off and checks that a late note is then refused, then opens a
+second, shorter run and diffs the two. It reloads the window so the capture
+shows the result.
 
 | Gate | Result |
 | --- | --- |
@@ -95,7 +105,7 @@ the window so the capture shows the result.
 | log-tail (skipped with a sentence when this machine has no IDE log) | pass |
 | err-arg / err-path (bad call, missing file never reaches a tool) | pass |
 | history (the failed flash call is listed with its verdict) | pass |
-| bench (board → run with acceptance → two verdicts → anchored note → silent close refused → close met with its conflict → read back → second run → diff, board free) | pass |
+| bench (board → run with acceptance → an ok action, a failed action through the run, a failed action made straight at the table → anchored note → silent close refused → close met with its conflict → read back → second run → diff, board free) | pass |
 | i18n-aligned (en and zh name the same keys) | pass |
 | capture | pass |
 
@@ -134,14 +144,25 @@ measurements stand as history for the window that shipped them.
   cannot be closed without saying met, not-met or undecided. Calling a run
   met while an action failed is allowed — pretending is not, so the surface
   prints the conflict.
+- **The judgement is final only when someone else says so.** The sign-off sits
+  under the judgement, on a closed run, behind a dialog that says what signing
+  freezes: agreed or disputed, either way the archive stops taking actions.
+  The closer cannot sign their own run, and a sealed run says so in the badge.
 - **Comparing two runs is one click, not an export.** The header offers the
-  previous run of the same board; the rows line up by index and each one is
-  named same, changed, added or removed.
+  previous run of the same board; rows are paired by what the action was, so an
+  inserted step is `added` and the rows after it stay `same`, and a paired row
+  whose verdict changed is `changed`.
+- **The agent is not asked to book-keep.** A toolchain call made straight at
+  the operation table is archived by the environment while a run is focused,
+  so the agent keeps the working style it already has (call the tool, read
+  the answer) and still leaves a run behind. `session_act` remains for the
+  case where the caller wants the archive's bindings filled in — and to keep
+  an action recorded once, not twice.
 
 ## Still open
 
-- A diff aligned by what the action *was* rather than by its index, so an
-  inserted step does not push every later row into `changed`.
-- Review and sign-off: a person other than the runner marking the judgement
-  final, with the archive immutable from that point.
+- The live target strip: it reads the engine, but no probe has been attached
+  to it on a bench of this machine yet.
+- Nothing in the window plays back an action's timing over the run (a scrub
+  bar); the durations are in the rows, not on a clock.
 

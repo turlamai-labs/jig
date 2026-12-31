@@ -142,8 +142,9 @@
              (trace "[verify] gate7 history=~a" history-ok?)
 
              ;; Gate 8: the bench. A board is added, a run is opened on it with
-             ;; an acceptance condition, two actions land with their verdicts
-             ;; (one ok, one fail that never reaches a target), a conclusion is
+             ;; an acceptance condition, three actions land with their verdicts
+             ;; (one ok, one fail through session_act, one fail made straight at
+             ;; the operation while the run is focused), a conclusion is
              ;; anchored to them, the run refuses to close without a judgement,
              ;; is closed met (with the failure it carries), and the archive
              ;; still reads with no board attached. A second run of the same
@@ -181,6 +182,11 @@
                                                 "text" "the board answers status, the flash never reached it"
                                                 "author" "verify"
                                                 "anchors" "1,2"))]
+                        ;; A toolchain call made straight at the operations -
+                        ;; the way an agent already works - is archived as an
+                        ;; action of the focused run, with no session_act.
+                        [direct-code (op-error-code "iar_build"
+                                                    (hash "project" "Z:/no/such/project.ewp"))]
                         [shown (op-result "session_show" (hash "session" sid))]
                         ;; A run that declared an acceptance condition cannot
                         ;; be closed silently: the close answers its own code.
@@ -192,6 +198,14 @@
                                                  "decision" "met"
                                                  "author" "verify"
                                                  "note" "status answered, flash refused before the target"))]
+                        ;; A second person makes it final, and the run stops
+                        ;; taking anything: this is the review step.
+                        [_sign (op-result "session_sign"
+                                          (hash "session" sid
+                                                "author" "reviewer"
+                                                "answer" "agreed"
+                                                "note" "the evidence carries the claim"))]
+                        [sealed-note (op-error-code "session_note" (hash "session" sid "text" "late"))]
                         [replay (op-result "session_show" (hash "session" sid))]
                         [evidence (op-result "evidence_show"
                                              (hash "id" (car (hash-ref (hash-ref fail-act 'action)
@@ -206,6 +220,8 @@
                         [sid2 (hash-ref run2 'id)]
                         [_act (op-result "session_act" (hash "session" sid2 "op" "ccs_status" "params" "{}"))]
                         [closed2 (op-result "session_close" (hash "session" sid2 "decision" "undecided"))]
+                        ;; The person who closed the run cannot also sign it.
+                        [self-sign (op-error-code "session_sign" (hash "session" sid2 "author" "person"))]
                         [diff (op-result "session_diff" (hash "a" sid "b" sid2))]
                         [boards (op-result "board_list" (hash))]
                         [rows (hash-ref closed 'summary)]
@@ -224,8 +240,13 @@
                         (equal? (hash-ref fail-act 'verdict) "fail")
                         (let ([r (hash-ref fail-act 'reason)])
                           (and (string? r) (> (string-length r) 0)))
-                        (= 2 (length (hash-ref shown 'actions)))
+                        (= 3 (length (hash-ref shown 'actions)))
                         (= 1 (length (hash-ref shown 'notes)))
+                        (equal? "iar_build" (hash-ref (list-ref (hash-ref shown 'actions) 2) 'op))
+                        ;; The run is focused: what the toolchain does next
+                        ;; lands in it without a recording call.
+                        (eq? #t (hash-ref (hash-ref shown 'session) 'focused))
+                        (string? direct-code)
                         (equal? "verify plan" (hash-ref (hash-ref shown 'session) 'plan))
                         ;; The silent close was refused by the engine.
                         (equal? "session-decision-unstated" silent-close)
@@ -233,13 +254,20 @@
                         (eq? #t (hash-ref closed 'conflict))
                         (equal? "closed" (hash-ref (hash-ref replay 'session) 'status))
                         (equal? "met" (hash-ref (hash-ref replay 'session) 'decision))
-                        (= 2 (hash-ref rows 'actions))
-                        (>= (hash-ref rows 'fail) 1)
+                        ;; Signed off by a second person; the archive then
+                        ;; refuses a late note, and a closer cannot sign.
+                        (equal? "reviewer" (hash-ref (hash-ref replay 'session) 'signedBy))
+                        (eq? #t (hash-ref (hash-ref replay 'session) 'sealed))
+                        (equal? "session-sealed" sealed-note)
+                        (equal? "session-self-signed" self-sign)
+                        (= 3 (hash-ref rows 'actions))
+                        (>= (hash-ref rows 'fail) 2)
                         (let ([p (hash-ref evidence 'payload)])
                           (and (string? p) (> (string-length p) 0)))
-                        (= 2 (length drows))
+                        (= 3 (length drows))
                         (equal? "same" (hash-ref (car drows) 'status))
                         (equal? "removed" (hash-ref (cadr drows) 'status))
+                        (equal? "removed" (hash-ref (caddr drows) 'status))
                         (equal? "undecided" (hash-ref closed2 'decision))
                         freed?))))
              (trace "[verify] gate8 bench=~a" bench-ok?)

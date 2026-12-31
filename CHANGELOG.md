@@ -8,6 +8,40 @@ semver.
 
 ### Added
 
+- **A second person makes the run final.** `session_sign` takes a closed run,
+  the signer's name, a note and `answer` (`agreed` or `disputed`); either
+  answer writes `signed`, `signedBy`, `signedAnswer` and `signedNote` and
+  **seals** the archive: from then on `session_act`, `session_note`,
+  `session_close` and a second `session_sign` are refused with
+  `session.sealed`. An open run is refused with `session.open`, and the person
+  who closed the run cannot sign it (`session.self-signed`) — the runner
+  judges, someone else makes it final. The window gains a sign-off button on a
+  closed run, a dialog that says what signing freezes, a signed line under the
+  judgement, and a `sealed — signed off` badge.
+
+- **A diff lines up by what the action was.** `session_diff` pairs the two runs
+  with a longest common subsequence over the operation names instead of by
+  index, so one inserted step no longer pushes every later row into `changed`:
+  the inserted row is `added`, the rows after it stay `same`. Paired rows whose
+  verdict, reason or message differ are still `changed`, and unpaired leftovers
+  keep their own run's number.
+
+- **A toolchain call lands in the run, without a second call.** A run is
+  focused when it opens (`_focus` in the sessions directory, set again by
+  `session_act`, moved or cleared by `session_focus`). Every recorded
+  operation — `ccs_build`, `ccs_flash`, `iar_build`, `jlink_flash`, the
+  memory reads — appends itself to the focused run with its verdict, its
+  reason key, its duration and its evidence, and the answer gains an
+  `archived` field naming the row (`session`, `n`, `verdict`, `reason`).
+  An agent that calls the toolchain the way it already does therefore
+  leaves a run behind, instead of a session bookkeeping step it has to
+  remember. A call that fails is archived too, and a call that ran out of
+  time is `unknown` rather than `fail` (`verdict-of-error-code`). Closing a
+  run clears the pointer, so a closed run never takes a later action.
+  `session_show` and `session_list` say which run is focused, the window
+  prints `live — toolchain calls land here` on it, and polls every five
+  seconds so the human watches an agent's actions arrive.
+
 - **A run is judged, not bookmarked.** `session_open` takes an
   `acceptance` condition beside the plan; `session_close` takes
   `decision` (met, not-met, undecided) and `author`. A run that declared
@@ -42,9 +76,10 @@ semver.
   `evidence_show`. `session_act` runs any operation of the table inside a
   run and records the verdict instead of raising, which is what makes a
   failed flash an archived fact rather than a lost error. `tests/bench-test.rkt`
-  (87 assertions) and a new verify gate cover the loop add board → open run
-  → two actions with opposite verdicts → anchored note → judged close →
-  read back → diff a second run.
+  (132 assertions) and a new verify gate cover the loop add board → open run
+  → three actions with opposite verdicts (one made straight at the operation
+  table while the run is focused) → anchored note → judged close → second
+  person's sign-off sealing it → read back → diff a second run.
 
 - **Three-column surface** (`public/index.html`, `public/bench.css`,
   `public/app.js`): boards, the timeline of one run, and the agent's column,

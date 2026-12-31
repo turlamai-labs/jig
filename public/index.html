@@ -87,6 +87,7 @@
       <div class="head-line">
         <span id="sessionTitle"></span>
         <span class="badge" id="sessionBadge"></span>
+        <span class="chip focus" id="focusChip" hidden></span>
         <span class="spacer"></span>
       </div>
       <div class="head-line">
@@ -128,6 +129,10 @@
         <textarea id="acceptanceText" rows="2" spellcheck="false"></textarea>
       </div>
       <div class="verdict-line" id="decisionLine"></div>
+      <div class="head-line">
+        <span class="verdict-line" id="signLine"></span>
+        <button type="button" id="signBtn" hidden></button>
+      </div>
       <div class="field">
         <label for="noteText" id="lblNote"></label>
         <textarea id="noteText" rows="2" spellcheck="false"></textarea>
@@ -175,6 +180,29 @@
       <button type="button" id="closeUndecidedBtn"></button>
       <button type="button" id="closeNotMetBtn"></button>
       <button type="button" class="primary" id="closeMetBtn"></button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Sign-off: a second person makes the judgement final. Either answer
+     seals the archive, so the dialog says what it is about to freeze. -->
+<dialog class="dialog" id="signDialog">
+  <h2 id="signTitle"></h2>
+  <p class="note" id="signDecision"></p>
+  <div class="field">
+    <label for="signAuthor" id="lblSignAuthor"></label>
+    <input id="signAuthor" spellcheck="false" autocomplete="off">
+  </div>
+  <div class="field">
+    <label for="signNote" id="lblSignNote"></label>
+    <textarea id="signNote" rows="2" spellcheck="false"></textarea>
+  </div>
+  <form method="dialog">
+    <div class="actions">
+      <button type="submit" value="cancel" id="signCancelBtn"></button>
+      <span class="spacer"></span>
+      <button type="button" id="signDisputeBtn"></button>
+      <button type="button" class="primary" id="signAgreeBtn"></button>
     </div>
   </form>
 </dialog>

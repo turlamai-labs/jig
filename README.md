@@ -27,7 +27,11 @@ Jig keeps the three things a tool list does not have:
   to the agent instead of the board. A run declares what would make it met
   before the first action and cannot close without answering that — met,
   not-met or undecided — because a run that quietly ends is a guess with a
-  timestamp.
+  timestamp. The run being worked on is focused, so the toolchain calls an
+  agent makes straight at the table (`ccs_flash`, `iar_build`) are archived
+  into it: the agent keeps its own working style, the environment keeps the
+  record. A second person then signs the closed run off — agreed or disputed —
+  and either answer seals it.
 - **Evidence.** Log lines, register and memory snapshots, stack,
   variables, serial output, durations — stored once, referenced by id.
   Every conclusion on screen points at one.

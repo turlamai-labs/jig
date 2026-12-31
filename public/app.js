@@ -324,6 +324,25 @@ function selectSession(id) {
   }).catch(function () {});
 }
 
+// The run can grow while the human is not looking: an agent writing into the
+// focused run appears here within a few seconds, without a refresh.
+function pollFocused() {
+  if (document.hidden || !CURRENT || DIFF) return;
+  if (!(CURRENT.session.focused && CURRENT.session.status === 'open')) return;
+  var seen = (CURRENT.actions || []).length;
+  api('op', { name: 'session_show', params: { session: CURRENT.session.id } })
+    .then(function (r) {
+      if (!r || !r.ok) return;
+      var shown = (r.result.actions || []).length;
+      if (shown === seen) return;
+      CURRENT = r.result;
+      renderSession();
+      loadSessions();
+      setStatus(t('bench-action-arrived'));
+    })
+    .catch(function () {});
+}
+
 function runAction() {
   if (!CURRENT) { setStatus(t('bench-no-session'), true); return; }
   if (CURRENT.session.status !== 'open') { setStatus(t('bench-session-closed'), true); return; }
@@ -381,9 +400,14 @@ function renderSession() {
     $('sessionTitle').textContent = t('bench-timeline');
     $('sessionBadge').textContent = '';
     $('sessionBadge').className = 'badge';
+    $('focusChip').hidden = true;
     $('sessionSummary').textContent = '';
     $('noteList').textContent = '';
     $('decisionLine').textContent = '';
+    $('decisionLine').hidden = true;
+    $('signLine').textContent = '';
+    $('signLine').hidden = true;
+    $('signBtn').hidden = true;
     $('agentEmpty').hidden = true;
     $('planText').value = planDraft;
     $('planText').readOnly = false;
@@ -397,9 +421,12 @@ function renderSession() {
   var board = BOARDS.filter(function (b) { return b.id === s.board; })[0] || {};
   $('sessionTitle').textContent = (board.label || s.board || t('bench-timeline')) + ' · ' + shortTime(s.opened);
   var badge = $('sessionBadge');
-  badge.textContent = t(open ? 'bench-session-held' : 'bench-session-closed');
-  badge.className = 'badge' + (open ? '' : ' quiet');
+  badge.textContent = t(s.sealed ? 'bench-session-sealed' : (open ? 'bench-session-held' : 'bench-session-closed'));
+  badge.className = 'badge' + (open && !s.sealed ? '' : ' quiet');
   $('sessionBadge').title = CURRENT.path || '';
+  var chip = $('focusChip');
+  chip.hidden = !(s.focused && open);
+  chip.textContent = t('bench-focus-live');
 
   if (DIFF) {
     var rows = DIFF.rows || [];
@@ -441,6 +468,7 @@ function renderSession() {
   $('acceptanceText').value = s.acceptance || '';
   $('acceptanceText').readOnly = true;
   renderDecisionLine();
+  renderSignLine();
   renderTargetStrip();
 }
 
@@ -464,6 +492,55 @@ function renderDecisionLine() {
     var sum = s.summary || {};
     el.appendChild(text('span', 'conflict', fmt('bench-close-conflict', (sum.fail || 0) + (sum.unknown || 0))));
   }
+}
+
+// The sign-off: who made the judgement final, and what they said about it.
+// A signed run is sealed, so the button that would sign it is gone.
+function renderSignLine() {
+  var line = $('signLine');
+  var btn = $('signBtn');
+  line.textContent = '';
+  if (!CURRENT) { line.hidden = true; btn.hidden = true; return; }
+  var s = CURRENT.session;
+  var sealed = !!s.sealed;
+  line.hidden = !sealed;
+  if (sealed) {
+    line.appendChild(text('span', 'label', t('bench-signed')));
+    line.appendChild(text('span', 'chip ' + (s.signedAnswer === 'disputed' ? 'fail' : 'ok'),
+                          t('bench-signed-' + (s.signedAnswer || 'agreed'))));
+    line.appendChild(text('span', 'meta',
+                          [s.signedBy, s.signed ? shortTime(s.signed) : ''].filter(Boolean).join(' · ')));
+    if (s.signedNote) line.appendChild(text('span', 'meta', s.signedNote));
+  }
+  // Only a closed, unsigned run can be signed.
+  btn.hidden = !(s.status === 'closed' && !sealed);
+  btn.textContent = t('bench-sign');
+}
+
+function openSignDialog() {
+  if (!CURRENT) return;
+  $('signTitle').textContent = t('bench-sign-title');
+  var s = CURRENT.session;
+  $('signDecision').textContent = fmt('bench-sign-decision',
+                                      t('bench-decision-' + (s.decision || 'undecided')),
+                                      s.closedBy || '');
+  $('signAuthor').value = '';
+  $('signNote').value = '';
+  $('signDialog').showModal();
+}
+
+function signWith(answer) {
+  if (!CURRENT) return;
+  var author = $('signAuthor').value.trim();
+  op('session_sign', {
+    session: CURRENT.session.id,
+    author: author,
+    answer: answer,
+    note: $('signNote').value.trim()
+  }).then(function () {
+    $('signDialog').close();
+    return selectSession(CURRENT.session.id);
+  }).then(loadSessions).catch(function () {});
 }
 
 function renderRow(a) {
@@ -695,6 +772,12 @@ function applyStrings() {
   $('closeNotMetBtn').textContent = t('bench-close-not-met');
   $('closeUndecidedBtn').textContent = t('bench-close-undecided');
   $('closeCancelBtn').textContent = t('bench-close-cancel');
+  $('signBtn').textContent = t('bench-sign');
+  $('signCancelBtn').textContent = t('bench-sign-cancel');
+  $('signAgreeBtn').textContent = t('bench-sign-agreed');
+  $('signDisputeBtn').textContent = t('bench-sign-disputed');
+  $('lblSignAuthor').textContent = t('bench-sign-author');
+  $('lblSignNote').textContent = t('bench-sign-note');
   $('evidenceCloseBtn').textContent = t('action-close');
   $('aboutTitle').textContent = t('app-name');
   $('aboutCheckBtn').textContent = t('action-check-updates');
@@ -712,6 +795,7 @@ function boot() {
   }).then(function () {
     if (SESSIONS.length) selectSession(SESSIONS[0].id);
     renderSession();
+    setInterval(pollFocused, 5000);
   }).catch(function (e) {
     var msg = 'boot error: ' + (e && (e.code || e.message) || e);
     setStatus(msg, true);
@@ -733,6 +817,9 @@ function boot() {
     }
   });
   $('closeMetBtn').addEventListener('click', function () { closeWith('met'); });
+  $('signBtn').addEventListener('click', openSignDialog);
+  $('signAgreeBtn').addEventListener('click', function () { signWith('agreed'); });
+  $('signDisputeBtn').addEventListener('click', function () { signWith('disputed'); });
   $('closeNotMetBtn').addEventListener('click', function () { closeWith('not-met'); });
   $('closeUndecidedBtn').addEventListener('click', function () { closeWith('undecided'); });
   $('actBtn').addEventListener('click', runAction);
