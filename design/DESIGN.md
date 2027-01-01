@@ -172,6 +172,11 @@ measurements stand as history for the window that shipped them.
   into cannot vanish under the agent, and a signed run leaves this machine
   only as an export. That is the whole lifecycle of an archive: it exists, it
   is judged, it is signed, and then it is either handed over or deleted.
+- **The window follows the run it is showing.** Three seconds, no refresh
+  button to press: while a run is being written into, and after it closes
+  until someone signs it. A redraw keeps the scroll where the person left it
+  and re-opens the row they had open — an interface that jumps while you read
+  is worse than one that is three seconds late.
 - **The chip tells the truth in three states.** `live — toolchain calls land
   here` on the focused run; `idle — calls land in <run>` on an open run that is
   not the focused one, naming where they do go; `idle — nothing is watching`

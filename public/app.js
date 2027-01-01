@@ -326,20 +326,48 @@ function selectSession(id) {
   }).catch(function () {});
 }
 
-// The run can grow while the human is not looking: an agent writing into the
-// focused run appears here within a few seconds, without a refresh.
-function pollFocused() {
+// The run can grow while the human is not looking. Two ways it does: an agent
+// calling session_act on this run from anywhere, and a toolchain call made
+// straight at the operations while this run is the focused one. The second
+// only happens while it is focused, but the first does not need focus at all,
+// so an open run always watches itself. A closed run is watched until someone
+// signs it - the reviewer may be at another desk. A note landing is worth the
+// redraw too: it is the agent's conclusion, and it is the thing a person reads
+// first.
+function runSignature(s) {
+  // The summary counts every action, while `actions` is only the tail the
+  // window asked for: a long run must still be seen to grow.
+  var total = (s.summary && s.summary.actions) || (s.actions || []).length;
+  return [s.status, s.decision || '', s.sealed ? 'sealed' : '', s.signed ? 'signed' : '',
+          total, (s.notes || []).length].join('|');
+}
+
+function pollLive() {
   if (document.hidden || !CURRENT || DIFF) return;
-  if (!(CURRENT.session.focused && CURRENT.session.status === 'open')) return;
-  var seen = (CURRENT.actions || []).length;
+  if (CURRENT.session.sealed) return;
+  var seen = runSignature(CURRENT.session);
   api('op', { name: 'session_show', params: { session: CURRENT.session.id } })
     .then(function (r) {
       if (!r || !r.ok) return;
-      var shown = (r.result.actions || []).length;
-      if (shown === seen) return;
+      if (runSignature(r.result.session) === seen) return;
+      // Rows arrive while the person is reading: follow them only when the
+      // last row was already in view, keep the row they opened open, and
+      // otherwise leave the scroll alone.
+      var list = $('timelineList');
+      var atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+      var keep = list.scrollTop;
+      var openRows = {};
+      Array.prototype.forEach.call(list.querySelectorAll('.row[aria-expanded="true"]'), function (el) {
+        openRows[el.getAttribute('data-n')] = true;
+      });
       CURRENT = r.result;
       renderSession();
+      Array.prototype.forEach.call(list.querySelectorAll('.row'), function (el) {
+        if (openRows[el.getAttribute('data-n')]) el.setAttribute('aria-expanded', 'true');
+      });
+      list.scrollTop = atEnd ? list.scrollHeight : keep;
       loadSessions();
+      loadBoards();
       setStatus(t('bench-action-arrived'));
     })
     .catch(function () {});
@@ -627,6 +655,9 @@ function durationCell(seconds, total) {
 function renderRow(a, total) {
   var li = text('li', 'row ' + (a.verdict || 'unknown'));
   li.setAttribute('aria-expanded', 'false');
+  // A row is identified by its action number, so a live redraw can restore
+  // the one the person had open instead of folding it shut every 3 seconds.
+  if (a.n !== undefined) li.setAttribute('data-n', String(a.n));
 
   var line = text('div', 'row-line');
   line.appendChild(text('span', 'row-time', shortTime(a.at)));
@@ -882,7 +913,7 @@ function boot() {
   }).then(function () {
     if (SESSIONS.length) selectSession(SESSIONS[0].id);
     renderSession();
-    setInterval(pollFocused, 5000);
+    setInterval(pollLive, 3000);
   }).catch(function (e) {
     var msg = 'boot error: ' + (e && (e.code || e.message) || e);
     setStatus(msg, true);

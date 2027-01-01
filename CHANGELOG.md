@@ -8,6 +8,18 @@ semver.
 
 ### Added
 
+- **The window keeps up with the run it is showing.** The bench redraws the
+  selected run every three seconds while it is still being written into —
+  whether the actions come from `session_act` run anywhere or from toolchain
+  calls made straight at the operations while the run is focused — and keeps
+  watching a closed run until someone signs it, because the reviewer may be at
+  another desk. It redraws only when something actually changed: the
+  comparison is a signature over status, decision, seal and the summary counts,
+  not over the rows on screen, so a run longer than the fifty rows the window
+  asks for is still seen to grow. The scroll stays where the person left it
+  unless they were at the last row (then it follows the new row), and a row
+  they opened stays open.
+
 - **A stray run can be taken back.** `session_remove` deletes one archive
   file, under the same two rules the rest of the archive has: an open run is
   being written into (`session.open`) and a signed run is final
