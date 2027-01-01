@@ -185,13 +185,16 @@ measurements stand as history for the window that shipped them.
 - **Slow is shown as slow.** Each row's duration sits beside a small track
   filled by that action's share of the run, so the eighteen second flash is a
   full bar and the millisecond read is a stub before either number is read.
+- **The run can be walked, not only read.** A scrub over the sum of the
+  actions' durations — the work, not the wall clock, because the idle gaps
+  between a flash and the next read are the thing to skip. Scrubbing dims what
+  has not started and outlines the action in flight; playing runs at four
+  times, which is roughly the gap it skips. Its track is thin and its buttons
+  are text: it is a cursor over the list, not a media player.
   The number stays exact beside it.
 
 ## Still open
 
 - The live target strip: it reads the engine, but no probe has been attached
   to it on a bench of this machine yet.
-- Timing is shown as share of the run, not as a clock: there is no scrub bar
-  over the run's duration. That waits for a trapped 40-action run, where
-  "where was the time" becomes a question the eye cannot answer alone.
 

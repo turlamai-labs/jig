@@ -242,6 +242,22 @@
   (check-equal? (length (hash-ref (ok-value "session_show" (hash "session" auto-id)) "actions")) 3)
   (ok-value "session_close" (hash "session" other-id))
 
+  ;; ---- a bench morning, not a single step --------------------------------
+
+  ;; Forty actions is the size a morning reaches. The window asks for the tail
+  ;; of the list, so the summary is the only count that stays true - and the
+  ;; summary is what replay walks by.
+  (define long-run (ok-value "session_open" (hash "holder" "agent")))
+  (define long-id (hash-ref long-run "id"))
+  (for ([i (in-range 40)])
+    (ok-value "session_act" (hash "session" long-id "op" "tools_list")))
+  (define long-show (ok-value "session_show" (hash "session" long-id "actions" 10)))
+  (check-equal? (hash-ref (hash-ref (hash-ref long-show "session") "summary") "actions") 40)
+  (check-equal? (length (hash-ref long-show "actions")) 10)
+  (check-equal? (hash-ref (first (hash-ref long-show "actions")) "n") 31)
+  (check-equal? (hash-ref (last (hash-ref long-show "actions")) "n") 40)
+  (ok-value "session_close" (hash "session" long-id "decision" "undecided"))
+
   ;; An inserted step does not push the later rows into `changed`: the two runs
   ;; are aligned by what the action was, not by where it landed.
   (define align-a (ok-value "session_open" (hash "holder" "person")))

@@ -106,6 +106,13 @@
         <input id="opParams" placeholder='{"address":"0x60080000","bytes":64}' spellcheck="false" autocomplete="off">
         <button type="button" class="primary" id="actBtn"></button>
       </div>
+      <div class="replay" id="replayBar" hidden>
+        <button type="button" class="link" id="replayPlay"></button>
+        <input type="range" id="replayRange" min="0" max="0" step="10" value="0"
+               aria-label="Replay">
+        <button type="button" class="link" id="replayEnd"></button>
+        <span class="replay-clock" id="replayClock"></span>
+      </div>
       <ol class="timeline" id="timelineList"></ol>
       <p class="note" id="diffNote"></p>
       <p class="note" id="timelineEmpty"></p>

@@ -177,6 +177,92 @@
 
 .actbar select { min-width: 0; }
 
+/* ---- replay ------------------------------------------------------------- */
+
+/* The run walked by the time its actions took. The track is deliberately thin:
+   it is a cursor over the list, not a media player. */
+.replay {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.replay[hidden] { display: none; }
+
+.replay button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.replay button:hover { color: var(--accent); }
+
+.replay input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+
+/* The track is drawn, not inherited: WebView2 otherwise paints the input box
+   as a slab and clips the thumb to nothing. */
+.replay input[type="range"]::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+
+.replay input[type="range"]::-webkit-slider-thumb {
+  width: 10px;
+  height: 10px;
+  margin-top: -4px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.replay input[type="range"]::-moz-range-track {
+  height: 2px;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+
+.replay input[type="range"]::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.replay-clock {
+  min-width: 96px;
+  text-align: right;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* What the cursor does to the rows: what has happened stays readable, the
+   action in flight is marked, what has not started is dimmed. Opacity only, so
+   the verdict colours survive the dimming. */
+.row.pending { opacity: 0.3; }
+.row.inflight { outline: 1px solid var(--accent); outline-offset: -1px; }
+
 .timeline {
   list-style: none;
   margin: 0;
@@ -201,7 +287,7 @@
 
 .row-line {
   display: grid;
-  grid-template-columns: 62px minmax(120px, 200px) 62px 66px minmax(0, 1fr);
+  grid-template-columns: 62px minmax(120px, 200px) 62px 76px minmax(0, 1fr);
   gap: 8px;
   align-items: baseline;
   cursor: pointer;
@@ -217,6 +303,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 5px;
+  white-space: nowrap;
 }
 
 /* The duration share of the run, so "slow" reads as slow before the number

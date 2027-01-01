@@ -63,7 +63,10 @@ duration. A session can be:
 
 - **archived** — written to disk as one readable file
 - **replayed** — reopened and read without a board attached; each action's
-  duration shows as its share of the run, so slow reads as slow
+  duration shows as its share of the run, so slow reads as slow, and the run
+  can be scrubbed and walked at four times over the sum of those durations
+  (the work, not the wall clock, so the idle gaps are skipped rather than
+  watched)
 - **diffed** — two sessions of the same board compared action by action
 - **exported** — one Markdown file carrying the plan, the actions, the
   verdicts, the conclusions and the commands to replay them, for anyone who
