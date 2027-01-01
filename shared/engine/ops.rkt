@@ -725,9 +725,12 @@
                "verdict" (hash-ref numbered 'verdict)
                "reason" (hash-ref numbered 'reason)))))
 
+;; `archived` is the row when the action landed, `#f` when no run is watching,
+;; and "lost" when a run was watching but the write failed. All three are said
+;; out loud: a toolchain call that leaves no record should not look like one
+;; that did.
 (define (attach-archived value archived)
   (cond
-    [(not archived) value]
     [(app-error? value)
      (make-app-error (app-error-code value) (app-error-message value)
                      (hash-set (if (hash? (app-error-data value)) (app-error-data value) (hasheq))
@@ -750,9 +753,11 @@
           ;; stands, the row is what was lost.
           (define archived
             (and (auto-archive?)
-                 (with-handlers ([exn:fail? (lambda (_) #f)])
+                 (with-handlers ([exn:fail? (lambda (_) "lost")])
                    (archive-action name input value ok? seconds))))
-          (attach-archived value archived))
+          (if (auto-archive?)
+              (attach-archived value archived)
+              value))
         handler))
   (make-operation name parameters Value error-codes
                   #:description description

@@ -265,6 +265,17 @@
 /* `hidden` loses to the display above on its own, so it is stated here. */
 .chip[hidden] { display: none; }
 
+/* An open run that is not the focused one: nothing calls into it, and the
+   header says so quietly instead of showing the live chip it does not have. */
+.chip.idle {
+  color: var(--muted);
+  border-color: var(--border-strong);
+  flex: none;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 11px;
+}
+
 .row-more {
   display: none;
   margin: 4px 0 2px 62px;

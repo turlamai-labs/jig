@@ -99,7 +99,7 @@ semver.
   `evidence_show`. `session_act` runs any operation of the table inside a
   run and records the verdict instead of raising, which is what makes a
   failed flash an archived fact rather than a lost error. `tests/bench-test.rkt`
-  (155 assertions) and a new verify gate cover the loop add board → open run
+  (157 assertions) and a new verify gate cover the loop add board → open run
   → three actions with opposite verdicts (one made straight at the operation
   table while the run is focused) → anchored note → judged close → second
   person's sign-off sealing it → read back → diff a second run.
@@ -114,6 +114,16 @@ semver.
   per-toolchain panel and its string table are gone.
 
 ### Changed
+
+- **A toolchain call with no run watching says so.** A recordable operation
+  now answers `archived` in every case: the row itself (`session`, `n`,
+  `verdict`, `reason`) when a focused run took it, `false` when no run was
+  focused, and `"lost"` when a run was watching but the write failed. Before,
+  the field was simply absent when nothing watched, so an agent could not tell
+  a recorded flash from one that left no trace at all. The window's header chip
+  tells the same truth for the human: an open run that is not the focused one
+  now shows `idle — calls land in <run>` (or `idle — nothing is watching`)
+  instead of no chip at all, which read as "this run is being written into".
 
 - **A status answer reads as a sentence, not a log path.** `ccs_status` rows
   said `log #f` in the result column; they now say `IDE service up on port
