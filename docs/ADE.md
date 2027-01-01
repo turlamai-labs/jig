@@ -79,7 +79,10 @@ whatever the toolchain does next. An agent that calls `ccs_flash` or
 `iar_build` directly — the way it already works, from its own loop — is
 not asked to record anything; the action arrives with its verdict, its
 reason and its evidence, and the answer names the row. The record is a
-property of the environment, not a habit of the agent.
+property of the environment, not a habit of the agent. When no run is
+focused the answer says `archived: false` instead of staying silent, and
+when a run was watching but the write failed it says `"lost"` — an
+operation that left no trace never looks like one that did.
 
 ### Evidence
 

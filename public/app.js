@@ -430,9 +430,6 @@ function renderSession() {
   badge.textContent = t(s.sealed ? 'bench-session-sealed' : (open ? 'bench-session-held' : 'bench-session-closed'));
   badge.className = 'badge' + (open && !s.sealed ? '' : ' quiet');
   $('sessionBadge').title = CURRENT.path || '';
-  var chip = $('focusChip');
-  chip.hidden = !(s.focused && open);
-  chip.textContent = t('bench-focus-live');
 
   if (DIFF) {
     var rows = DIFF.rows || [];
@@ -476,7 +473,29 @@ function renderSession() {
   $('acceptanceText').readOnly = true;
   renderDecisionLine();
   renderSignLine();
+  renderFocusChip(s, open);
   renderTargetStrip();
+}
+
+// What a toolchain call an agent makes right now would land in. A live run says
+// so in the accent colour; an open run that is not the one being written into
+// says it is idle, and names the run that is — or that nothing is watching,
+// which is the state worth catching before the agent runs three more steps.
+function renderFocusChip(s, open) {
+  var chip = $('focusChip');
+  chip.className = 'chip';
+  chip.title = '';
+  if (!open) { chip.hidden = true; return; }
+  chip.hidden = false;
+  if (s.focused) {
+    chip.className = 'chip focus';
+    chip.textContent = t('bench-focus-live');
+    return;
+  }
+  var other = SESSIONS.filter(function (x) { return x.focused; })[0];
+  chip.className = 'chip idle';
+  chip.textContent = other ? fmt('bench-focus-elsewhere', other.id || '') : t('bench-focus-none');
+  chip.title = t('bench-focus-idle-hint');
 }
 
 // The judgement, with the red flag it may carry: a run called met while an

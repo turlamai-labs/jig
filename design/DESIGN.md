@@ -172,6 +172,11 @@ measurements stand as history for the window that shipped them.
   into cannot vanish under the agent, and a signed run leaves this machine
   only as an export. That is the whole lifecycle of an archive: it exists, it
   is judged, it is signed, and then it is either handed over or deleted.
+- **The chip tells the truth in three states.** `live — toolchain calls land
+  here` on the focused run; `idle — calls land in <run>` on an open run that is
+  not the focused one, naming where they do go; `idle — nothing is watching`
+  when no run is focused at all. No chip used to mean "not live", but it also
+  looked like "this run is quiet", which is not the same claim.
 - **Slow is shown as slow.** Each row's duration sits beside a small track
   filled by that action's share of the run, so the eighteen second flash is a
   full bar and the millisecond read is a stub before either number is read.

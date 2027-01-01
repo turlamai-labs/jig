@@ -207,6 +207,10 @@
                                                 "answer" "agreed"
                                                 "note" "the evidence carries the claim"))]
                         [sealed-note (op-error-code "session_note" (hash "session" sid "text" "late"))]
+                        ;; No run is focused any more, so the same call is a
+                        ;; call and nothing else: the answer says so.
+                        [lost (run-operation "iar_build" (hash "project" "Z:/no/such/project.ewp"))]
+                        [lost-archived (hash-ref (hash-ref lost 'detail) 'archived)]
                         [replay (op-result "session_show" (hash "session" sid))]
                         [evidence (op-result "evidence_show"
                                              (hash "id" (car (hash-ref (hash-ref fail-act 'action)
@@ -304,6 +308,7 @@
                         (not (file-exists? (string->path stray-file)))
                         (equal? "session-unknown" stray-gone)
                         (equal? "session-sealed" sealed-remove)
+                        (eq? #f lost-archived)
                         freed?))))
              (trace "[verify] gate8 bench=~a" bench-ok?)
 

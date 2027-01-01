@@ -221,9 +221,13 @@
   (check-equal? (length (hash-ref (ok-value "session_show" (hash "session" auto-id)) "actions")) 3)
   (check-equal? (length (hash-ref (ok-value "session_show" (hash "session" other-id)) "actions")) 0)
 
-  ;; Nothing focused: the toolchain call is a call, and no run takes it.
+  ;; Nothing focused: the toolchain call is a call, and no run takes it. The
+  ;; answer says which of the three it was, so an agent that forgot to open a
+  ;; run learns it before it runs three more steps.
   (check-equal? (hash-ref (ok-value "session_focus" (hash)) "focused") "")
-  (void (call-operation jig-operations "iar_build" (hash "project" "Z:/no/such.ewp")))
+  (define unwatched (call-operation jig-operations "iar_build" (hash "project" "Z:/no/such.ewp")))
+  (check-false (call-result-ok? unwatched))
+  (check-equal? (hash-ref (app-error-data (call-result-value unwatched)) "archived") #f)
   (check-equal? (length (hash-ref (ok-value "session_show" (hash "session" auto-id)) "actions")) 3)
 
   ;; Closing the focused run stops the writing: the pointer never outlives it.
