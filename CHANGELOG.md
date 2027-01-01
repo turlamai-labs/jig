@@ -8,6 +8,18 @@ semver.
 
 ### Added
 
+- **A run can be walked by the time it took.** The timeline gains a scrub over
+  the sum of the actions' durations — the work, not the wall clock, so the idle
+  gaps between a flash and the next read are skipped instead of watched.
+  Scrubbing dims the actions that have not started and outlines the one in
+  flight, with `elapsed / total` beside it; `Play` walks the run at four times
+  and `End` returns to the whole archive. The bar appears only when there is
+  real time in the run (half a second of work), so a run of milliseconds is
+  still read as a list rather than scrubbed as a film.
+  `tests/bench-test.rkt` also holds a forty-action morning (161 assertions):
+  the window asks for the tail of the list, so the summary counts all forty and
+  a tail of ten is numbered 31 to 40.
+
 - **The window keeps up with the run it is showing.** The bench redraws the
   selected run every three seconds while it is still being written into —
   whether the actions come from `session_act` run anywhere or from toolchain
@@ -111,7 +123,7 @@ semver.
   `evidence_show`. `session_act` runs any operation of the table inside a
   run and records the verdict instead of raising, which is what makes a
   failed flash an archived fact rather than a lost error. `tests/bench-test.rkt`
-  (157 assertions) and a new verify gate cover the loop add board → open run
+  (161 assertions) and a new verify gate cover the loop add board → open run
   → three actions with opposite verdicts (one made straight at the operation
   table while the run is focused) → anchored note → judged close → second
   person's sign-off sealing it → read back → diff a second run.

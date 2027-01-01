@@ -317,6 +317,7 @@ function closeWith(decision) {
 
 function selectSession(id) {
   DIFF = null;
+  stopReplay(true);
   $('exportPath').textContent = '';
   $('removePath').textContent = '';
   if (!id) { CURRENT = null; renderSession(); return Promise.resolve(); }
@@ -371,6 +372,106 @@ function pollLive() {
       setStatus(t('bench-action-arrived'));
     })
     .catch(function () {});
+}
+
+// ---- replay ----------------------------------------------------------------
+// An archive can be walked by the time its actions took, which is not the time
+// on the wall: the idle gaps between a flash and the next read are dropped, so
+// one axis holds three 40 ms reads and one 26 minute flash. Scrubbing dims what
+// has not happened yet and marks the action in flight, so "slow" is seen rather
+// than inferred from a share bar.
+var REPLAY = { at: null, total: 0, playing: false, timer: null };
+var REPLAY_SPEED = 4;
+
+function replayTotal() {
+  return (CURRENT.actions || []).reduce(function (sum, a) { return sum + (a.seconds || 0); }, 0);
+}
+
+function replayBounds() {
+  var out = [];
+  var at = 0;
+  (CURRENT.actions || []).forEach(function (a) {
+    var d = a.seconds || 0;
+    out.push([at, at + d]);
+    at += d;
+  });
+  return out;
+}
+
+function applyReplay() {
+  var rows = $('timelineList').querySelectorAll('.row');
+  if (REPLAY.at === null) {
+    Array.prototype.forEach.call(rows, function (el) {
+      el.classList.remove('pending', 'inflight');
+    });
+    return;
+  }
+  var bounds = replayBounds();
+  Array.prototype.forEach.call(rows, function (el, i) {
+    var b = bounds[i];
+    el.classList.remove('pending', 'inflight');
+    if (!b) return;
+    if (REPLAY.at >= b[1]) return;
+    if (REPLAY.at >= b[0]) el.classList.add('inflight');
+    else el.classList.add('pending');
+  });
+}
+
+function replayClock(at, total) {
+  return duration(at) + ' / ' + duration(total);
+}
+
+function renderReplay() {
+  var bar = $('replayBar');
+  if (!bar) return;
+  var total = CURRENT ? replayTotal() : 0;
+  REPLAY.total = total;
+  var show = !!CURRENT && !DIFF && (CURRENT.actions || []).length > 0 && total >= 0.5;
+  bar.hidden = !show;
+  if (!show) {
+    if (REPLAY.playing || REPLAY.at !== null) stopReplay(true);
+    applyReplay();
+    return;
+  }
+  var value = REPLAY.at === null ? total : Math.min(REPLAY.at, total);
+  $('replayRange').max = String(Math.round(total * 1000));
+  $('replayRange').value = String(Math.round(value * 1000));
+  $('replayClock').textContent = replayClock(value, total);
+  $('replayPlay').textContent = t(REPLAY.playing ? 'bench-replay-pause' : 'bench-replay-play');
+  applyReplay();
+}
+
+function setReplayAt(at) {
+  REPLAY.at = Math.max(0, Math.min(REPLAY.total, at));
+  $('replayRange').value = String(Math.round(REPLAY.at * 1000));
+  $('replayClock').textContent = replayClock(REPLAY.at, REPLAY.total);
+  applyReplay();
+}
+
+function stopReplay(backToEnd) {
+  if (REPLAY.timer) clearInterval(REPLAY.timer);
+  REPLAY.timer = null;
+  REPLAY.playing = false;
+  if (backToEnd) REPLAY.at = null;
+  if ($('replayPlay')) $('replayPlay').textContent = t('bench-replay-play');
+  if (CURRENT) {
+    $('replayClock').textContent = replayClock(REPLAY.at === null ? REPLAY.total : REPLAY.at, REPLAY.total);
+    $('replayRange').value = String(Math.round((REPLAY.at === null ? REPLAY.total : REPLAY.at) * 1000));
+  }
+  applyReplay();
+}
+
+function toggleReplay() {
+  if (REPLAY.playing) { stopReplay(false); return; }
+  if (!(REPLAY.total > 0)) return;
+  if (REPLAY.at === null || REPLAY.at >= REPLAY.total) setReplayAt(0);
+  REPLAY.playing = true;
+  $('replayPlay').textContent = t('bench-replay-pause');
+  REPLAY.timer = setInterval(function () {
+    var next = (REPLAY.at || 0) + REPLAY_SPEED * 0.1;
+    if (next >= REPLAY.total) { setReplayAt(REPLAY.total); stopReplay(true); return; }
+    setReplayAt(next);
+  }, 100);
 }
 
 function runAction() {
@@ -503,6 +604,7 @@ function renderSession() {
   renderSignLine();
   renderFocusChip(s, open);
   renderTargetStrip();
+  renderReplay();
 }
 
 // What a toolchain call an agent makes right now would land in. A live run says
@@ -869,6 +971,10 @@ function applyStrings() {
   $('diffSelect').setAttribute('aria-label', t('bench-diff-with'));
   $('diffBtn').textContent = t('bench-diff');
   $('actBtn').textContent = t('bench-act');
+  $('replayPlay').textContent = t('bench-replay-play');
+  $('replayPlay').title = t('bench-replay-hint');
+  $('replayEnd').textContent = t('bench-replay-end');
+  $('replayRange').title = t('bench-replay-hint');
   $('opParams').placeholder = t('bench-params');
   $('agentHead').textContent = t('bench-agent');
   $('lblPlan').textContent = t('bench-plan');
@@ -941,6 +1047,12 @@ function boot() {
   $('closeNotMetBtn').addEventListener('click', function () { closeWith('not-met'); });
   $('closeUndecidedBtn').addEventListener('click', function () { closeWith('undecided'); });
   $('actBtn').addEventListener('click', runAction);
+  $('replayPlay').addEventListener('click', toggleReplay);
+  $('replayEnd').addEventListener('click', function () { stopReplay(true); });
+  $('replayRange').addEventListener('input', function () {
+    stopReplay(false);
+    setReplayAt(Number($('replayRange').value) / 1000);
+  });
   $('noteBtn').addEventListener('click', addNote);
   $('exportBtn').addEventListener('click', exportRun);
   $('removeBtn').addEventListener('click', openRemoveDialog);
