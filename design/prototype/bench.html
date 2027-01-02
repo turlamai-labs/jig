@@ -406,6 +406,14 @@
     </div></li>
   </ol>
 
+  <h2 id="capture">A capture, read as lines</h2>
+  <p>A UART capture is stored as JSON like every other answer, but it is read
+     as a log: the timestamp is a gutter, the target's own words are the record,
+     and the counts say how much of it this call brought back. What did not fit
+     is stated rather than silently dropped.</p>
+  <pre class="json" style="max-height:none">
+<span class="serial-head">COM7 · 6 lines, 214 bytes</span><span class="serial-line"><span class="serial-at">09:14:02</span>boot: am261x 1.2.0</span><span class="serial-line"><span class="serial-at">09:14:02</span>pll: locked at 400 MHz</span><span class="serial-line"><span class="serial-at">09:14:03</span>uart0: 115200 8n1</span><span class="serial-line"><span class="serial-at">09:14:04</span>g_phase=3 g_err=0</span><span class="serial-line"><span class="serial-at">09:14:04</span>ipc: ready</span><span class="serial-line"><span class="serial-at">09:14:05</span>awaiting host</span><span class="serial-head">34 earlier lines not kept</span></pre>
+
   <h2>The two claims the window must never break</h2>
   <p><b>A slow action looks slow</b> — its duration sits beside a track filled
      by its share of the run, so the 26.1 s flash is a long bar before the number

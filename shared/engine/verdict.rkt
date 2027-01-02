@@ -53,6 +53,9 @@
     ("deadline.exceeded" "deadline exceeded" "raise timeoutSeconds, or check the probe")
     ("project.settings" "project settings unusable" "open the project once in the IDE")
     ("path.missing" "path does not exist" "check the path")
+    ("serial.no-port" "no such serial port" "serial_ports")
+    ("serial.open-failed" "serial port would not open" "close whatever holds the port, then retry")
+    ("serial.quiet" "nothing arrived on the line" "raise seconds, or check the target's baud")
     ("session.unknown" "no such session" "session_list")
     ("session.closed" "session is closed" "session_open")
     ("session.decision-unstated" "acceptance condition never judged" "close the run with met, not-met or undecided")
@@ -96,6 +99,9 @@
         "err-keil-target" "target.not-connected"
         "err-probe-missing" "probe.not-found"
         "err-probe-target" "probe.no-target"
+        "err-serial-no-port" "serial.no-port"
+        "err-serial-open-failed" "serial.open-failed"
+        "err-serial-quiet" "serial.quiet"
         "err-tool-missing" "tool.missing"
         "board-unknown" "board.unknown"
         "board-locked" "board.locked"
@@ -114,7 +120,7 @@
 ;; A call that ran out of time or broke inside Jig never answered the
 ;; question the action asked, so it is `unknown`, not `fail`: the target may
 ;; well be fine and the deadline too short (docs/ADE.md).
-(define unknown-reasons '("deadline.exceeded" "internal.error"))
+(define unknown-reasons '("deadline.exceeded" "internal.error" "serial.quiet"))
 
 (define (verdict-of-error-code code [message ""])
   (define reason (reason-of-error-code code))

@@ -527,6 +527,38 @@
 .topbar .transport.err { color: var(--error); }
 .path:empty { display: none; }
 
+/* A capture, read as lines rather than as the JSON it was stored in: the
+   timestamp is a gutter, the line is the record, the counts are context. */
+pre.json {
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0;
+}
+.serial-head {
+  display: block;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 2px 0 6px;
+}
+.serial-line {
+  display: block;
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding: 1px 0;
+}
+.serial-at {
+  display: inline-block;
+  min-width: 68px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
 /* Export: the button writes the file, the path beside it says where, so the
    thing that just left the tool is never a mystery. */
 .export-row {

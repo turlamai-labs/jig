@@ -131,6 +131,36 @@ shows the result.
 
 Capture: `racket verify.rkt` prints the screenshot path.
 
+### The serial line (2027-01-02)
+
+The one channel a target keeps even when no debugger is attached, and the one
+the surface was missing: a boot log could not become part of a run.
+`serial_tail` reads a port or a capture file and answers with the byte offset
+the next call continues from, so a run holds the whole log as a series of
+captures rather than one snapshot. Gate 9 exercises both shapes: a temporary
+file stands in for the UART on a desk with no target (two lines read, then
+`serial.quiet` from the offset the first answer returned), and the port reader
+is named only when this machine has a port — an opened port that says nothing
+is `unknown`, never a failure.
+
+| Gate | Result |
+| --- | --- |
+| serial (file capture 2 lines → continue at offset → `unknown` when quiet; port reader named when one exists) | pass |
+
+The gates of the bench round above still pass on the same machine.
+
+The second half of the round was the surface: a capture opens as lines, with the
+arrival time as a gutter and the counts as context, because a boot log read as
+JSON is a payload rather than a record. A board also names its own port, so
+`serial_tail board=<id>` reads the console of the board in hand — the port is a
+property of the bench, not something to retype. The specimen carries a block for
+it so the reading can be argued against without a target attached.
+
+| Gate | Result |
+| --- | --- |
+| i18n-aligned (two new strings, both languages) | pass |
+| capture (the specimen's new block, read at 1200 px) | pass |
+
 ### Workbench, one panel per toolchain (2026-12-24, retired 2026-12-31)
 
 Superseded: a panel per vendor is a table of verbs, not a bench. The
@@ -189,6 +219,15 @@ measurements stand as history for the window that shipped them.
   into cannot vanish under the agent, and a signed run leaves this machine
   only as an export. That is the whole lifecycle of an archive: it exists, it
   is judged, it is signed, and then it is either handed over or deleted.
+- **A capture is read as lines, not as the JSON it was stored in.** The bytes
+  are stored payloads like every other answer, but a boot log is read line by
+  line, with the arrival time in a gutter and the dropped count stated. The
+  evidence dialog decides by what the payload is, not by which operation made
+  it, so the rule holds for any future channel that answers in lines.
+- **The port belongs to the board, not to the command.** `serial_tail board=`
+  reads the UART that board records; naming the port again would be asking the
+  person at the bench to repeat what the bench already knows. A board that
+  names no port says so, rather than opening nothing and calling it quiet.
 - **The window follows the run it is showing.** Three seconds, no refresh
   button to press: while a run is being written into, and after it closes
   until someone signs it. A redraw keeps the scroll where the person left it
@@ -212,10 +251,16 @@ measurements stand as history for the window that shipped them.
 - **A card that holds buttons is not a button.** A board card carries
   `Release` or `Remove` inside it, and interactive elements do not nest: the
   card is a div wearing `role="button"` and `tabindex="0"`, with the ring and
-  the Enter/Space keys the real element would have had. The markup the
-  browser parses is then the markup that was written — nesting a button in a
-  button makes the parser close the card early and heap the rest of the panel
-  on top of it.
+  the Enter/Space keys the real element would have had. The markup the browser
+  parses is then the markup that was written — nesting a button in a button
+  makes the parser close the card early and heap the rest of the panel on top
+  of it.
+- **A quiet line is not a failed one.** A port that opened and gave nothing
+  back within the window answers `unknown` with `serial.quiet`, because a
+  target that prints nothing is a fact about the target and the baud, not about
+  the read. What arrived is one row on the timeline — how many lines, how many
+  bytes, the last thing the target said — so the log from the boot that just
+  failed sits beside the flash that preceded it and is read next.
 
 ## Still open
 

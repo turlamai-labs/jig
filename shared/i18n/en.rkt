@@ -86,6 +86,8 @@
    'bench-evidence "Evidence"
    'bench-evidence-title "Evidence ~a"
    'bench-command "Same call from a shell"
+   'bench-serial-head "~a · ~a line(s), ~a byte(s)"
+   'bench-serial-dropped "~a earlier line(s) not kept"
 
    ;; ---- target strip ----
    'bench-target "Target"
@@ -154,6 +156,9 @@
    'err-keil-target "µVision did not download the image. The detail carries the exit code and output."
    'err-probe-missing "The probe tool is not installed on this computer."
    'err-probe-target "The probe did not reach the target. The detail carries the tool's output."
+   'err-serial-no-port "No serial port by that name on this computer: ~a"
+   'err-serial-open-failed "The serial port would not open. The detail carries what the reader said."
+   'err-serial-quiet "Nothing arrived on the line: ~a"
    'err-tool-missing "A tool this action needs is not installed on this computer."
    'err-internal "An unexpected error occurred."
    'err-unknown-op "There is no operation with this name."))

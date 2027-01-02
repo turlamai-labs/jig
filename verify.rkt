@@ -1,4 +1,4 @@
-﻿#lang racket/base
+#lang racket/base
 
 ;; Non-interactive native-UI acceptance check for Jig.
 ;;
@@ -41,7 +41,7 @@
       [(>= (current-inexact-milliseconds) (deadline-for ms)) #f]
       [else (sleep 0.2) (loop)])))
 
-;; Gate 0: every key exists in both languages 鈥?the UI never shows a raw
+;; Gate 0: every key exists in both languages, so the UI never shows a raw
 ;; key because a translation is missing.
 (define i18n-aligned?
   (equal? (list->set (hash-keys en:strings))
@@ -312,6 +312,45 @@
                         freed?))))
              (trace "[verify] gate8 bench=~a" bench-ok?)
 
+             ;; Gate 9: the serial line. A capture file stands in for the UART
+             ;; on a desk with no target: the first call reads what is there,
+             ;; the second continues from the byte offset the first returned,
+             ;; and a line with nothing more is `unknown` (serial.quiet)
+             ;; instead of a failure. The port reader is exercised only when
+             ;; this machine has a port to name.
+             (define serial-ok?
+               (with-handlers ([exn:fail?
+                                (lambda (e)
+                                  (trace "[verify] gate9 error: ~a" (exn-message e))
+                                  #f)])
+                 (define dir (make-temporary-directory "jig-verify-serial-~a"))
+                 (define file (build-path dir "console.log"))
+                 (display-to-file "jig: boot ok\r\njig: phase 3\r\n" file #:exists 'replace)
+                 (define cap (op-result "serial_tail" (hash "path" (path->string file))))
+                 (define lines (hash-ref cap 'lines '()))
+                 (define first-ok?
+                   (and (equal? (length lines) 2)
+                        (equal? (hash-ref (car lines) 'text) "jig: boot ok")
+                        (equal? (hash-ref cap 'next) (hash-ref cap 'bytes))))
+                 (define quiet
+                   (op-error-code "serial_tail"
+                                  (hash "path" (path->string file) "since" (hash-ref cap 'next))))
+                 (define ports (hash-ref (op-result "serial_ports" (hash)) 'ports '()))
+                 (define port-ok?
+                   (cond
+                     [(null? ports)
+                      (trace "[verify] gate9 no serial port on this machine; skipped")
+                      #t]
+                     [else
+                      ;; An opened port that says nothing is `unknown`, or a
+                      ;; reader that cannot open it is a named failure; either
+                      ;; way the call answers instead of hanging.
+                      (define code (op-error-code "serial_tail" (hash "port" (car ports) "seconds" 1)))
+                      (and (member code '("err-serial-quiet" "err-serial-open-failed" "err-serial-no-port")) #t)]))
+                 (trace "[verify] gate9 serial=~a quiet=~a ports=~a" first-ok? quiet ports)
+                 (and first-ok? (equal? quiet "err-serial-quiet") port-ok?)))
+             (trace "[verify] gate9 serial=~a" serial-ok?)
+
              ;; Steady state so the capture shows the loaded page; reload with
              ;; a fresh query so the window picks up the run this gate just
              ;; wrote (a same-URL navigate is a no-op) and the three columns
@@ -337,6 +376,7 @@
                          (cons 'err-path path-ok?)
                          (cons 'history history-ok?)
                          (cons 'bench bench-ok?)
+                         (cons 'serial serial-ok?)
                          (cons 'capture (shot-ok? shot))
                          (cons 'i18n-aligned i18n-aligned?)))
              (trace "[verify] closing window")

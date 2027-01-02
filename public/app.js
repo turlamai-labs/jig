@@ -893,11 +893,34 @@ function renderTargetStrip() {
 }
 
 // ---- evidence --------------------------------------------------------------
+// A capture is not JSON to the person reading it: a boot log read as text is
+// the record. Anything else stays as it was stored, verbatim.
+function renderPayload(pre, payload) {
+  pre.textContent = '';
+  var parsed = null;
+  try { parsed = JSON.parse(payload); } catch (e) { parsed = null; }
+  if (parsed && parsed.kind === 'serial' && parsed.lines) {
+    pre.appendChild(text('span', 'serial-head',
+      fmt('bench-serial-head', parsed.source || '—',
+          parsed.lines.length, parsed.bytes || 0)));
+    (parsed.lines || []).forEach(function (line) {
+      var row = text('span', 'serial-line', line.text === undefined ? '' : line.text);
+      if (line.at) row.insertBefore(text('span', 'serial-at', line.at), row.firstChild);
+      pre.appendChild(row);
+    });
+    if (parsed.dropped) {
+      pre.appendChild(text('span', 'serial-head', fmt('bench-serial-dropped', parsed.dropped)));
+    }
+    return;
+  }
+  pre.textContent = payload;
+}
+
 function showEvidence(id) {
   op('evidence_show', { id: id }).then(function (r) {
     $('evidenceTitle').textContent = fmt('bench-evidence-title', id);
     $('evidencePath').textContent = r.path || '';
-    $('evidenceBody').textContent = r.payload || '';
+    renderPayload($('evidenceBody'), r.payload || '');
     $('evidenceDialog').showModal();
   }).catch(function () {});
 }
