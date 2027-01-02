@@ -1,4 +1,4 @@
-﻿#lang racket/base
+#lang racket/base
 
 ;; The bench contract: a board is held by one session, a session is an
 ;; archive, an action carries a verdict, and a run can be read back with

@@ -1,8 +1,8 @@
-﻿#lang racket/base
+#lang racket/base
 ;; Boards: the scarce resource. A board is a target plus its probe, its
 ;; serial port and optionally its power channel, with an identity and a
 ;; holder. Two agents on one board corrupt each other, so a board is held
-;; by one session at a time under a lease that expires 鈥?a killed process
+;; by one session at a time under a lease that expires, so a killed process
 ;; never leaves a board stuck.
 
 (require racket/date

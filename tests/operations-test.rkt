@@ -13,10 +13,12 @@
          rackunit
          racket/file
          racket/port
+         racket/string
          "../shared/engine/history.rkt"
          "../shared/engine/iar-cspy.rkt"
          "../shared/engine/iar.rkt"
-         "../shared/engine/ops.rkt")
+         "../shared/engine/ops.rkt"
+         "../shared/engine/process.rkt")
 
 (define (ok-value name input)
   (define result (call-operation jig-operations name input))
@@ -45,6 +47,7 @@
                 "jlink_flash" "jlink_read_memory" "jlink_status"
                 "keil_build" "keil_flash" "keil_status" "keil_targets"
                 "log_tail" "openocd_flash" "openocd_status" "pyocd_flash"
+                "serial_ports" "serial_tail"
                 "session_act" "session_close" "session_diff" "session_export" "session_focus" "session_list"
                 "session_note" "session_open" "session_remove" "session_show" "session_sign" "tools_list"))
 
@@ -93,7 +96,7 @@
 
 ;; Target operations fail on their arguments before touching a tool:
 ;; a path that does not exist is reported, never passed to the vendor.
-;; On a machine without CCS the missing tool is reported first 鈥?both
+;; On a machine without CCS the missing tool is reported first; both
 ;; are stable answers; the call never reaches a vendor tool either way.
 (define (argument-error? name input)
   (check-not-false (member (error-code name input) '("err-path-missing" "err-ccs-missing"))
@@ -126,6 +129,61 @@
 (check-equal? (error-code "iar_build" (hash)) "invalid-args")
 (check-not-false (member (hash-ref (ok-value "iar_status" (hash)) "headless-build") '(#t #f)))
 
+;; ---- the serial line ---------------------------------------------------------
+
+;; A capture file a terminal is writing: the first call reads what is there,
+;; the second reads from the byte offset the first one returned, and a line
+;; that stayed quiet is `unknown` rather than a failure. No hardware: the file
+;; stands in for the UART, which is the shape a bench without a target has.
+(define serial-dir (make-temporary-directory "jig-serial-~a"))
+(define capture (build-path serial-dir "console.log"))
+(display-to-file "boot 7.2 s\r\nregs ok\r\n" capture #:exists 'replace)
+
+(define first-capture (ok-value "serial_tail" (hash "path" (path->string capture))))
+(define first-size (file-size capture))
+(check-equal? (length (hash-ref first-capture "lines")) 2)
+(check-equal? (hash-ref (car (hash-ref first-capture "lines")) "text") "boot 7.2 s")
+(check-equal? (hash-ref first-capture "bytes") first-size)
+(check-equal? (hash-ref first-capture "next") first-size)
+;; Every line carries the moment the file was last written, so a capture reads
+;; on the timeline with a time of its own.
+(check-true (string? (hash-ref (car (hash-ref first-capture "lines")) "at")))
+
+;; The next call continues where the last one stopped.
+(check-equal? (error-code "serial_tail" (hash "path" (path->string capture) "since" first-size))
+              "err-serial-quiet")
+(display-to-file "g_phase=3\r\n" capture #:exists 'append)
+(define second-capture (ok-value "serial_tail" (hash "path" (path->string capture) "since" first-size)))
+(check-equal? (map (lambda (l) (hash-ref l "text")) (hash-ref second-capture "lines"))
+              '("g_phase=3"))
+(check-equal? (hash-ref second-capture "since") first-size)
+(check-equal? (hash-ref second-capture "next") (+ first-size 11))
+
+;; Naming a capture that is not there, or asking for too much at once, is the
+;; argument error it looks like.
+(check-equal? (error-code "serial_tail" (hash "path" (path->string (build-path serial-dir "nope.log"))))
+              "err-path-missing")
+(check-equal? (error-code "serial_tail" (hash "port" "COM1" "path" (path->string capture)))
+              "err-arg")
+
+;; A live port is read by the platform's reader; the reader is the injection
+;; point the tests replace, so no real port is opened here.
+(define (fake-reader . command)
+  (define text (string-join (map (lambda (x) (format "~a" x)) command) " "))
+  (if (string-contains? text "GetPortNames")
+      (hash 'exit 0 'stdout "COM7\r\n" 'stderr "" 'seconds 0.0 'timed-out? #f)
+      (hash 'exit 0 'stdout "hello from the target\r\n" 'stderr "" 'seconds 0.0 'timed-out? #f)))
+
+(parameterize ([current-run-process fake-reader])
+  (define ports (ok-value "serial_ports" (hash)))
+  (check-equal? (hash-ref ports "ports") '("COM7"))
+  (check-equal? (hash-ref ports "none") "")
+  (define live (ok-value "serial_tail" (hash "port" "COM7" "seconds" 1)))
+  (check-equal? (hash-ref (car (hash-ref live "lines")) "text") "hello from the target")
+  ;; A port that is not on this computer is named as such, not tried.
+  (check-equal? (error-code "serial_tail" (hash "port" "COM99"))
+                "err-serial-no-port"))
+
 ;; ---- CLI --------------------------------------------------------------------
 
 (require keel/cli)
@@ -151,7 +209,7 @@
 (define listing (cli "--help"))
 (check-equal? (car listing) 0)
 (check-equal? (hash-ref (cdr listing) 'program) "jig")
-(check-equal? (length (hash-ref (cdr listing) 'operations)) 66)
+(check-equal? (length (hash-ref (cdr listing) 'operations)) 68)
 
 ;; ---- MCP: the real server over pipes ---------------------------------------
 
@@ -192,7 +250,7 @@
 (send! (hasheq 'jsonrpc "2.0" 'method "notifications/initialized" 'params (hasheq)))
 
 (define listed (request "tools/list" (hasheq)))
-(check-equal? (length (hash-ref (hash-ref listed 'result) 'tools)) 66)
+(check-equal? (length (hash-ref (hash-ref listed 'result) 'tools)) 68)
 
 ;; The same answer the CLI gives: tools discovered on this computer.
 (define via-mcp (string->jsexpr (result-text (request "tools/call"

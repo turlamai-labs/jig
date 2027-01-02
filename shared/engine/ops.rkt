@@ -1,5 +1,5 @@
-﻿#lang racket/base
-;; Jig's operation table 鈥?the one contract every entry point is derived
+#lang racket/base
+;; Jig's operation table: the one contract every entry point is derived
 ;; from. The command line (app/cli.rkt) and the MCP server (app/mcp.rkt)
 ;; are thin adapters over this table; the desktop UI calls the same
 ;; procedures. It depends on no UI runtime, so an agent can use it without
@@ -30,6 +30,7 @@
          "keil.rkt"
          "csolution.rkt"
          "probe.rkt"
+         "serial.rkt"
          "session.rkt"
          "verdict.rkt")
 
@@ -55,7 +56,7 @@
 
 ;; Keel handlers return an app-error, they never raise one. The message
 ;; is the English sentence of the stable key (the agent faces are
-;; English); `detail` carries the specifics 鈥?the path, the log lines.
+;; English); `detail` carries the specifics: the path, the log lines.
 (define (jig-failure e)
   (define key (exn:fail:jig-key e))
   (define detail (exn:fail:jig-detail e))
@@ -83,6 +84,7 @@
     "err-ccs-session" "err-ccs-target" "err-ccs-launch" "err-internal"
     "err-iar-missing" "err-iar-settings" "err-iar-no-image" "err-iar-target" "err-keil-missing" "err-keil-target"
     "err-probe-missing" "err-probe-target" "err-tool-missing"
+    "err-serial-no-port" "err-serial-open-failed" "err-serial-quiet"
     "board-unknown" "board-locked" "board-fault"
     "session-unknown" "session-closed" "session-open" "session-sealed" "session-self-signed"))
 
@@ -143,6 +145,32 @@
 
 (define (handler/tools-list input)
   (run (lambda () (installed-tools))))
+
+;; ---- the serial line ------------------------------------------------------------
+
+(define (maybe-string input key)
+  (let ([value (opt input key #f)])
+    (and (string? value) (non-empty-string? value) value)))
+
+;; A port, or a file a terminal is writing; never both. The answer is the bytes
+;; that arrived, and where the next capture continues from.
+(define (handler/serial-tail input)
+  (run (lambda ()
+         (serial-capture #:port (maybe-string input "port")
+                         #:path (maybe-string input "path")
+                         #:baud (opt input "baud" 115200)
+                         #:seconds (opt input "seconds" 2)
+                         #:since (opt input "since" 0)
+                         #:lines (opt input "lines" 40)))))
+
+(define (handler/serial-ports input)
+  (run (lambda ()
+         (define ports (serial-ports))
+         (hash 'ports ports
+               'reader (if (eq? (system-type) 'windows) "powershell" "stty")
+               'none (if (null? ports)
+                         "No serial port on this computer. Plug the target's UART in, or give serial_tail a capture file."
+                         "")))))
 
 (define (handler/ccs-status input)
   (run (lambda () (ccs-status))))
@@ -560,6 +588,9 @@
 (define (op-summary v)
   (cond
     [(not (hash? v)) ""]
+    ;; A capture says how much the line gave, not how many bytes a file had.
+    [(serial-summary v)]
+    [(hash-has-key? v "ports") (format "~a port(s)" (length (hash-ref v "ports")))]
     [(hash-has-key? v "errors")
      (format "~a error(s), ~a warning(s)" (hash-ref v "errors") (hash-ref v "warnings" 0))]
     [(hash-has-key? v "bytes") (format "~a byte(s)" (hash-ref v "bytes"))]
@@ -695,7 +726,8 @@
 (define recorded-ops
   '(ccs_build ccs_flash ccs_debug_launch ccs_read_memory ccs_terminate ccs_resume ccs_step ccs_restart ccs_reset ccs_load ccs_breakpoint_set
     iar_build iar_flash iar_run iar_read_memory iar_debug keil_build keil_flash
-    jlink_flash jlink_read_memory openocd_flash csolution_build pyocd_flash))
+    jlink_flash jlink_read_memory openocd_flash csolution_build pyocd_flash
+    serial_tail))
 
 ;; ---- archiving what the toolchain does ------------------------------------------
 
@@ -770,6 +802,14 @@
     (op 'tools_list '()
         "List the vendor toolchains this computer has (CCS, IAR, Keil, GCC, J-Link, OpenOCD): where each one is installed, its version when known, which systems it exists on, and whether it is found here. Call this first to see what you can drive."
         'read handler/tools-list)
+    (op 'serial_ports '()
+        "The serial ports this computer has (COM7, /dev/ttyUSB0). A board names its own port; this answers which ports exist before you name one, and says so when there are none."
+        'read handler/serial-ports)
+    (op 'serial_tail (list (option 'port String) (option 'path String)
+                           (option 'baud Int64) (option 'seconds Int64)
+                           (option 'since Int64) (option 'lines Int64))
+        "Read what a target said on its UART. Give port (a live port, read for seconds at baud, 2 s at 115200 by default) or path (a capture file a terminal is writing; since is the byte offset that call's next field returned last time, so each call reads only what arrived). Answers the lines with their bytes, the port or file they came from and, for a file, the offset to continue from; an opened port that stayed quiet is `unknown` (serial.quiet), not a failure. While a run is focused the capture lands in it as an action, which is what makes a boot log part of the record instead of a scrollback."
+        'read handler/serial-tail)
     (op 'ccs_status '()
         "State of Code Composer Studio on this computer: install root, whether the headless build and flash loaders exist, whether the IDE debug service is running (and its port), and where the IDE log is. Debug operations need the service; build and flash do not."
         'read handler/ccs-status)

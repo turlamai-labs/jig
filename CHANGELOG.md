@@ -8,6 +8,20 @@ semver.
 
 ### Added
 
+- **The serial line is part of the record.** `serial_tail` reads what the target
+  printed on its UART — from a live port (`port`, `baud`, read for `seconds`
+  through the platform's own reader, in a child process so a wedged driver can
+  be killed) or from a capture file a terminal is already writing (`path`, with
+  `since` continuing from the byte offset the previous answer returned). The
+  answer carries the lines, their bytes, the source and, for a file, the offset
+  to continue from; a port that opened and stayed quiet is `unknown`
+  (`serial.quiet`), not a failure, and a port this computer does not have is
+  named as such instead of being tried. `serial_ports` answers which ports exist
+  before one is named. While a run is focused the capture lands in it as an
+  action, so a boot log joins the archive instead of living in a scrollback:
+  the timeline row says how many lines arrived, how many bytes, and what the
+  target said last.
+
 - **The design has a specimen to argue against.** `design/prototype/bench.html`
   holds the window at its real size with fixed sample data — a held AM261
   board, twelve actions, a scrub stopped inside the flash — and, below it, a
@@ -147,6 +161,12 @@ semver.
   per-toolchain panel and its string table are gone.
 
 ### Changed
+
+- **Four source files lost the marks of an earlier rewrite.** `board.rkt`,
+  `ops.rkt`, `tests/bench-test.rkt` and `verify.rkt` each began with a UTF-8
+  byte-order mark, and five em dashes in their comments had been mangled into
+  two characters of another encoding by a tool that read them as bytes. The
+  BOMs are gone and the dashes read as punctuation again.
 
 - **A board card is no longer a button inside a button.** Each card carries its
   own `Release` or `Remove` button, and interactive elements do not nest; the

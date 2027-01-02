@@ -13,7 +13,7 @@ Start with `raco glaze inspect --json`; run `raco glaze schema check --json` bef
 | 入口 | 技术栈 | 目录 | 状态 |
 |---|---|---|---|
 | 桌面（Windows / macOS arm64 / Linux） | Glaze 线 + 原生 WebView 宿主 | `main.rkt`、`public/` | 可用（三栏台面：板 / 时间轴 / Agent） |
-| agent 入口（CLI） | Keel 操作表 + `keel/cli` | `app/cli.rkt` | 可用（66 个操作） |
+| agent 入口（CLI） | Keel 操作表 + `keel/cli` | `app/cli.rkt` | 可用（68 个操作） |
 | agent 入口（MCP） | 同一张操作表 + `mcp-stdio` | `app/mcp.rkt` | 可用 |
 
 核心用例在 `shared/engine/ops.rkt` 的操作表上，CLI 与 MCP 都只是它的适配层；新增 agent 能力先加进操作表，按 `verdict`/`reason` 契约返回。
@@ -21,7 +21,7 @@ Start with `raco glaze inspect --json`; run `raco glaze schema check --json` bef
 ## 实现路由（agent 按任务读真源）
 
 - 产品定位、分期、不做的事 = `docs/PRODUCT.md`；为什么“给 agent 一张工具表”会失败、三个对象与契约 = `docs/ADE.md`；厂商工具主机支持事实表 = `docs/TOOLCHAIN-HOSTS.md`。
-- 引擎 = `shared/engine/`：`ops.rkt` 操作表、`ccs.rkt` / `iar.rkt` / `keil.rkt` 适配器、`discover.rkt` 工具发现、`process.rkt` 子进程、`main.rkt` Glaze 路由（API 契约 `glaze-schema.json`）、`updater.rkt` 更新引擎。
+- 引擎 = `shared/engine/`：`ops.rkt` 操作表、`ccs.rkt` / `iar.rkt` / `keil.rkt` 适配器、`discover.rkt` 工具发现、`serial.rkt` 串口读取、`process.rkt` 子进程、`main.rkt` Glaze 路由（API 契约 `glaze-schema.json`）、`updater.rkt` 更新引擎。
 - 文案中英同源：`shared/i18n/{en,zh}.rkt`，键位稳定，`verify.rkt` 校验两表键集合相等。
 - 界面：`public/`，token 真源 `design/prototype/shared.css`（`public/shared.css` 是逐字副本，CI diff 校验）；设计决策记 `design/DESIGN.md`。
 
@@ -35,7 +35,7 @@ racket verify.rkt
 bash scripts/check-release-version.sh
 ```
 
-`tests/bench-test.rkt` 盖的是三个一等对象：板子的租约与占用、会话档案的写入与回读、判定的三态与原因键，全部在临时数据目录里跑，不碰本机档案。`verify.rkt` 的 bench 门自己走一遍「加板 → 开会话 → 一个 ok 动作、一个经 `session_act` 的失败动作、一个直接调操作表的失败动作 → 带锚点的结论 → 关会话 → 第二人签字封存（此后写不进）→ 脱离板子回读 → 与第二次运行对齐 diff」，跑完把临时板子删掉。
+`tests/bench-test.rkt` 盖的是三个一等对象：板子的租约与占用、会话档案的写入与回读、判定的三态与原因键，全部在临时数据目录里跑，不碰本机档案。`tests/operations-test.rkt` 的串口段用一个临时抓包文件当 UART（第一次读到的内容、`since` 续读、续读到空为 `unknown`），端口读取用假进程注入，不开真串口。`verify.rkt` 的 bench 门自己走一遍「加板 → 开会话 → 一个 ok 动作、一个经 `session_act` 的失败动作、一个直接调操作表的失败动作 → 带锚点的结论 → 关会话 → 第二人签字封存（此后写不进）→ 脱离板子回读 → 与第二次运行对齐 diff」，跑完把临时板子删掉。
 
 单元测试只对着假进程和假服务跑，CI 机器上没有厂商工具。厂商工具的真实证据来自装了它们的机器：`racket scripts/real-tools.rkt [工程.ewp]`（有 CCS 开着就查调试服务，有 IAR 就真实编译并尝试下载，没装的报 SKIP）。改了适配器就在 Windows 开发机上跑一次，把结果写进 PR。
 

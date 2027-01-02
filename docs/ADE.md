@@ -105,6 +105,19 @@ referenced by id:
 Rule: **a conclusion on screen must point at an anchor.** If there is no
 anchor, the surface says `unknown` and shows what would settle it.
 
+**The serial line** is the one channel that is not a vendor API: a target
+prints its boot log whether or not a debugger is attached, and that log is
+usually the first thing that says why the target is not running. `serial_tail`
+reads a live port — through the platform's own reader (Racket has no serial
+API), in a child process, so a wedged driver can always be killed — or a
+capture file that a terminal program is already writing, and answers the bytes
+together with the offset the next call continues from. A port that opened and
+said nothing is `unknown` (`serial.quiet`), not a failure: silence from a
+running target is a fact about the target. While a run is focused the capture
+lands in it as an action, which is what makes a boot log part of the record
+instead of a scrollback.
+
+
 ## 4. The contract
 
 One shape for every action, whether it comes from the app, the CLI or

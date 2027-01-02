@@ -131,6 +131,24 @@ shows the result.
 
 Capture: `racket verify.rkt` prints the screenshot path.
 
+### The serial line (2027-01-02)
+
+The one channel a target keeps even when no debugger is attached, and the one
+the surface was missing: a boot log could not become part of a run.
+`serial_tail` reads a port or a capture file and answers with the byte offset
+the next call continues from, so a run holds the whole log as a series of
+captures rather than one snapshot. Gate 9 exercises both shapes: a temporary
+file stands in for the UART on a desk with no target (two lines read, then
+`serial.quiet` from the offset the first answer returned), and the port reader
+is named only when this machine has a port — an opened port that says nothing
+is `unknown`, never a failure.
+
+| Gate | Result |
+| --- | --- |
+| serial (file capture 2 lines → continue at offset → `unknown` when quiet; port reader named when one exists) | pass |
+
+The gates of the bench round above still pass on the same machine.
+
 ### Workbench, one panel per toolchain (2026-12-24, retired 2026-12-31)
 
 Superseded: a panel per vendor is a table of verbs, not a bench. The
@@ -212,10 +230,16 @@ measurements stand as history for the window that shipped them.
 - **A card that holds buttons is not a button.** A board card carries
   `Release` or `Remove` inside it, and interactive elements do not nest: the
   card is a div wearing `role="button"` and `tabindex="0"`, with the ring and
-  the Enter/Space keys the real element would have had. The markup the
-  browser parses is then the markup that was written — nesting a button in a
-  button makes the parser close the card early and heap the rest of the panel
-  on top of it.
+  the Enter/Space keys the real element would have had. The markup the browser
+  parses is then the markup that was written — nesting a button in a button
+  makes the parser close the card early and heap the rest of the panel on top
+  of it.
+- **A quiet line is not a failed one.** A port that opened and gave nothing
+  back within the window answers `unknown` with `serial.quiet`, because a
+  target that prints nothing is a fact about the target and the baud, not about
+  the read. What arrived is one row on the timeline — how many lines, how many
+  bytes, the last thing the target said — so the log from the boot that just
+  failed sits beside the flash that preceded it and is read next.
 
 ## Still open
 

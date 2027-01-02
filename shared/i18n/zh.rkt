@@ -153,6 +153,9 @@
    'err-keil-target "µVision 没有下载镜像。详情里是退出码和输出。"
    'err-probe-missing "这台电脑上没有安装探针工具。"
    'err-probe-target "探针没有连上目标。详情里是工具的输出。"
+   'err-serial-no-port "这台电脑上没有这个串口：~a"
+   'err-serial-open-failed "串口打不开。详情里是读取程序的回报。"
+   'err-serial-quiet "这段时间串口上没有数据：~a"
    'err-tool-missing "这个动作需要的工具没有安装在这台电脑上。"
    'err-internal "发生了意外的错误。"
    'err-unknown-op "没有这个操作名。"))
