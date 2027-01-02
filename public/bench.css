@@ -1,0 +1,594 @@
+﻿/* The bench: boards, the timeline of one run, and the agent's side of it.
+   Tokens come from shared.css; this file only places them. */
+
+.bench {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr) 380px;
+  gap: 10px;
+  padding: 10px;
+  flex: 1;
+  min-height: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.bench > .panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* A long label or session title is cut, not allowed to push the head of the
+   panel wider than the column it lives in. */
+.bench .panel-head { gap: 8px; }
+
+/* Two lines: the run, then the controls. Specificity matches the shared
+   `.panel > .panel-head` rule so the stretch wins. */
+.panel.timeline > .panel-head {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.head-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.head-line > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.head-line select {
+  flex: 1 1 180px;
+  min-width: 120px;
+  max-width: none;
+}
+
+.head-line button { flex: none; }
+
+.bench .panel-body {
+  overflow-y: auto;
+  overflow-x: clip;
+  min-height: 0;
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+/* Nothing beside the body shrinks: a squeezed strip or button collapses into
+   a grey bar instead of scrolling the body that holds it. */
+.boards .board-list,
+.boards .stack,
+.target-strip,
+.agent-body > * { flex: none; }
+
+.bench .panel > .panel-body {
+  overflow-x: clip;
+}
+
+/* A panel scrolls down; a scrollbar is not part of the picture, so the one
+   that appears is thin and follows the border colour. */
+.bench .panel-body::-webkit-scrollbar { width: 8px; height: 8px; }
+.bench .panel-body::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 4px;
+}
+.bench .panel-body::-webkit-scrollbar-track { background: transparent; }
+
+/* ---- boards ------------------------------------------------------------- */
+
+/* A form field shrinks with its column: the stock input width would push the
+   second field of a pair past the panel and turn the whole column into a
+   sideways scroller. */
+.boards .grid2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.boards .field input,
+.boards .field select { width: 100%; min-width: 0; box-sizing: border-box; }
+.boards .actions input { min-width: 0; box-sizing: border-box; }
+
+.board-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.board {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  width: 100%;
+  user-select: none;
+}
+
+.board:hover { border-color: var(--border-strong); }
+.board[aria-current="true"] { border-color: var(--accent); background: var(--bg-selected); }
+
+/* The card is a div pretending to be a button (it holds buttons of its own),
+   so it needs the ring the shared sheet only gives to real buttons. */
+.board:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.board-id {
+  font-weight: 600;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.board-facts {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.board-tail {
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.board-acts {
+  display: flex;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.board-acts button {
+  font-size: 11px;
+  padding: 2px 6px;
+}
+
+/* ---- timeline ----------------------------------------------------------- */
+
+.timeline-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.actbar {
+  display: grid;
+  grid-template-columns: minmax(160px, 220px) minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.actbar input {
+  font-family: var(--mono);
+  font-size: 12px;
+  min-width: 0;
+}
+
+.actbar select { min-width: 0; }
+
+/* ---- replay ------------------------------------------------------------- */
+
+/* The run walked by the time its actions took. The track is deliberately thin:
+   it is a cursor over the list, not a media player. */
+.replay {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.replay[hidden] { display: none; }
+
+.replay button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.replay button:hover { color: var(--accent); }
+
+.replay input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+
+/* The track is drawn, not inherited: WebView2 otherwise paints the input box
+   as a slab and clips the thumb to nothing. */
+.replay input[type="range"]::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+
+.replay input[type="range"]::-webkit-slider-thumb {
+  width: 10px;
+  height: 10px;
+  margin-top: -4px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.replay input[type="range"]::-moz-range-track {
+  height: 2px;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+
+.replay input[type="range"]::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.replay-clock {
+  min-width: 96px;
+  text-align: right;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* What the cursor does to the rows: what has happened stays readable, the
+   action in flight is marked, what has not started is dimmed. Opacity only, so
+   the verdict colours survive the dimming. */
+.row.pending { opacity: 0.3; }
+.row.inflight { outline: 1px solid var(--accent); outline-offset: -1px; }
+
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.row {
+  border-left: 3px solid transparent;
+  padding: 4px 8px 4px 6px;
+  border-radius: 4px;
+  background: var(--surface-1);
+}
+
+.row.ok { border-left-color: var(--success); }
+.row.fail { border-left-color: var(--error); }
+.row.unknown { border-left-color: var(--warning); }
+
+.row-line {
+  display: grid;
+  grid-template-columns: 62px minmax(120px, 200px) 62px 76px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  cursor: pointer;
+}
+
+.row-time { color: var(--muted); font-size: 11px; }
+.row-op { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.row-dur {
+  color: var(--muted);
+  text-align: right;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+/* The duration share of the run, so "slow" reads as slow before the number
+   is read. A fixed-width track keeps the column aligned whatever the value. */
+.row-track {
+  flex: 0 0 28px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.row-track i {
+  display: block;
+  height: 100%;
+  background: var(--muted);
+  min-width: 0;
+}
+.row-result { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row.fail .row-result { color: var(--text); }
+
+.chip {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid currentColor;
+  text-align: center;
+}
+
+.chip.ok { color: var(--success); }
+.chip.fail { color: var(--error); }
+.chip.unknown { color: var(--warning); }
+
+/* The run an agent is writing into right now: it appears in the header and the
+   timeline grows under it, so the human sees work arrive without refreshing. */
+.chip.focus {
+  color: var(--accent);
+  border-color: var(--accent);
+  flex: none;
+  /* A chip that carries a sentence is not shouted: upper case belongs to the
+     one-word verdicts (ok, fail, unknown), not to "calls land here". */
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 11px;
+}
+
+/* `hidden` loses to the display above on its own, so it is stated here. */
+.chip[hidden] { display: none; }
+
+/* An open run that is not the focused one: nothing calls into it, and the
+   header says so quietly instead of showing the live chip it does not have. */
+.chip.idle {
+  color: var(--muted);
+  border-color: var(--border-strong);
+  flex: none;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 11px;
+}
+
+.row-more {
+  display: none;
+  margin: 4px 0 2px 62px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--inset);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.row[aria-expanded="true"] .row-more { display: block; }
+
+.row-more a,
+.row-more button.link {
+  color: var(--accent);
+  text-decoration: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* ---- target strip ------------------------------------------------------- */
+
+.target-strip {
+  border-top: 1px solid var(--border);
+  padding: 6px 10px;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--bg-alt);
+  flex: none;
+  overflow: hidden;
+}
+
+.target-strip b { color: var(--text); font-weight: 600; }
+.target-strip .empty { color: var(--warning); }
+
+/* ---- agent -------------------------------------------------------------- */
+
+.agent-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.agent-body textarea {
+  width: 100%;
+  font-family: var(--mono);
+  font-size: 12px;
+  resize: vertical;
+}
+
+.summary {
+  display: flex;
+  gap: 10px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  background: var(--surface-2);
+  flex-wrap: wrap;
+}
+
+.summary b { color: var(--text); }
+
+.notes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.notes li {
+  border-left: 3px solid var(--accent);
+  background: var(--surface-1);
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.notes .meta { color: var(--muted); font-family: var(--mono); font-size: 10px; display: block; }
+
+/* ---- two runs on one line each ----------------------------------------- */
+
+.row.diff .row-line {
+  grid-template-columns: 74px minmax(120px, 200px) 96px 66px minmax(0, 1fr);
+}
+
+.row-status {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row.diff.changed .row-status { color: var(--text); font-weight: 600; }
+.row.diff.added .row-status { color: var(--accent); font-weight: 600; }
+.row.diff.removed .row-status { color: var(--error); font-weight: 600; }
+
+.row.diff.added { border-left-color: var(--accent); background: var(--bg-selected); }
+.row.diff.removed { border-left-color: var(--error); }
+.row.diff.same { opacity: 0.62; }
+
+.verdict-change { display: inline-flex; align-items: center; gap: 4px; }
+.verdict-change .arrow { color: var(--muted); font-size: 11px; }
+
+/* ---- the judgement on a closed run -------------------------------------- */
+
+.verdict-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.verdict-line[hidden] { display: none; }
+.verdict-line .label { color: var(--muted); }
+.verdict-line .meta { color: var(--muted); font-size: 10px; }
+.verdict-line .conflict { color: var(--warning); font-size: 11px; }
+
+/* While two runs are compared the action bar is not the thing to press. */
+.panel.timeline.comparing .actbar { opacity: 0.45; }
+
+@media (max-width: 1100px) {
+  .bench { grid-template-columns: 240px minmax(0, 1fr); }
+  .bench > .agent { grid-column: 1 / -1; max-height: 240px; }
+}
+
+/* The status line and the header chip say what the engine last answered;
+   an error is never silent. */
+.status.err { color: var(--error); }
+.topbar .transport.err { color: var(--error); }
+.path:empty { display: none; }
+
+/* A capture, read as lines rather than as the JSON it was stored in: the
+   timestamp is a gutter, the line is the record, the counts are context. */
+pre.json {
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0;
+}
+.serial-head {
+  display: block;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 2px 0 6px;
+}
+.serial-line {
+  display: block;
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding: 1px 0;
+}
+.serial-at {
+  display: inline-block;
+  min-width: 68px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+/* Export: the button writes the file, the path beside it says where, so the
+   thing that just left the tool is never a mystery. */
+.export-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+.export-row .spacer { flex: 1; }
+.export-row .path { min-width: 0; }
+.export-row .path {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
+
+
+
+
+
+
+
+
+
+
+
