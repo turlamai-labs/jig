@@ -39,6 +39,13 @@ jobs:
       # contract, and the key must pair with the public key embedded in the
       # updater, so a missing or rotated-away secret stops the release
       # before the expensive builds run, not after.
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: '9.3'
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+          distribution: full
+          variant: CS
+
       - name: Install glaze and crypto
         run: raco pkg install --auto --no-docs --skip-installed "git+https://github.com/turlamai-labs/glaze.git#${GLAZE_PIN}" crypto
       - name: Require an Ed25519 update signing key that pairs with the embedded public key
@@ -245,6 +252,13 @@ jobs:
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: '9.3'
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+          distribution: full
+          variant: CS
+
       - name: Install glaze and crypto
         run: raco pkg install --auto --no-docs --skip-installed "git+https://github.com/turlamai-labs/glaze.git#${GLAZE_PIN}" crypto
 
@@ -330,6 +344,13 @@ jobs:
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: '9.3'
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+          distribution: full
+          variant: CS
+
       - name: Install glaze and crypto
         run: raco pkg install --auto --no-docs --skip-installed "git+https://github.com/turlamai-labs/glaze.git#${GLAZE_PIN}" crypto
 
@@ -377,6 +398,13 @@ jobs:
 
       - name: Resolve version
         run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: '9.3'
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+          distribution: full
+          variant: CS
 
       # Signing the update feed needs the same racket the app ships with
       # (glaze/update schema structs + the crypto package's libcrypto FFI).
