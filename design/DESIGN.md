@@ -86,6 +86,23 @@ verdict colours, `.target-strip`, `.summary` and `.notes`. Shared
 components reused as-is: `.panel`, `.panel-head`, `.field`, `.grid2`,
 `.stack`, `.badge`, `.status`, `.note`, `.json`, `.dialog`.
 
+### The specimen
+
+`design/prototype/bench.html` is one page holding the window at its real
+1440×900 with fixed sample data — a held AM261 board, twelve actions, a
+scrub stopped at 22.1 s — and, below it, a board of the states that are easy
+to get wrong: the three verdict chips, the three focus chips, the three run
+badges, a row already happened / in flight / not started, and the two claims
+the window must never break. It links the stylesheets the window itself uses
+and has no logic, so it cannot drift: if the page and the window disagree,
+the window is right.
+
+It is a board for judging type, colour and density in a browser, not a
+second application. The honest photograph comes from the WebView that draws
+the product (`webview-navigate` at the `file://` URL, then
+`webview-capture!`); a browser works too, at 1440 px or wider.
+
+
 ## Measured rounds
 
 ### The bench, three columns (2026-12-31)
@@ -192,6 +209,13 @@ measurements stand as history for the window that shipped them.
   times, which is roughly the gap it skips. Its track is thin and its buttons
   are text: it is a cursor over the list, not a media player.
   The number stays exact beside it.
+- **A card that holds buttons is not a button.** A board card carries
+  `Release` or `Remove` inside it, and interactive elements do not nest: the
+  card is a div wearing `role="button"` and `tabindex="0"`, with the ring and
+  the Enter/Space keys the real element would have had. The markup the
+  browser parses is then the markup that was written — nesting a button in a
+  button makes the parser close the card early and heap the rest of the panel
+  on top of it.
 
 ## Still open
 

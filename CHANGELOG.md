@@ -8,6 +8,15 @@ semver.
 
 ### Added
 
+- **The design has a specimen to argue against.** `design/prototype/bench.html`
+  holds the window at its real size with fixed sample data — a held AM261
+  board, twelve actions, a scrub stopped inside the flash — and, below it, a
+  board of the states that are easy to get wrong: the three verdict chips, the
+  three focus chips, the three run badges, a row already happened / in flight /
+  not started, and the two claims the surface must never break. It links the
+  stylesheets the window itself uses and has no logic of its own, so it is a
+  picture of the product rather than a second implementation of it.
+
 - **A run can be walked by the time it took.** The timeline gains a scrub over
   the sum of the actions' durations — the work, not the wall clock, so the idle
   gaps between a flash and the next read are skipped instead of watched.
@@ -138,6 +147,18 @@ semver.
   per-toolchain panel and its string table are gone.
 
 ### Changed
+
+- **A board card is no longer a button inside a button.** Each card carries its
+  own `Release` or `Remove` button, and interactive elements do not nest; the
+  card is now a div wearing `role="button"`, `tabindex="0"` and the Enter/Space
+  keys, so it is still reachable from the keyboard and still reads as a button.
+  The browser had been closing the card early and heaping the rest of the
+  boards panel on top of it, which only showed when the markup was written by
+  hand in the design specimen.
+
+- **The focus chip is a sentence, not a headline.** `live — toolchain calls
+  land here` was set in the shared chip's uppercase, which turned a one-line
+  statement into shouting. The chip now keeps its own case and size.
 
 - **A toolchain call with no run watching says so.** A recordable operation
   now answers `archived` in every case: the row itself (`session`, `n`,

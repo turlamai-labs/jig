@@ -120,9 +120,12 @@ function renderBoards() {
   $('boardsEmpty').hidden = BOARDS.length !== 0;
 
   BOARDS.forEach(function (b) {
-    var card = document.createElement('button');
-    card.type = 'button';
+    // A card holds its own Release/Remove buttons, so it cannot be a button:
+    // interactive elements do not nest. It is a div that behaves like one.
+    var card = document.createElement('div');
     card.className = 'board';
+    card.setAttribute('role', 'button');
+    card.setAttribute('tabindex', '0');
     card.setAttribute('aria-current', b.id === selectedBoard ? 'true' : 'false');
 
     var head = text('div', 'board-id');
@@ -144,6 +147,12 @@ function renderBoards() {
     card.appendChild(tail);
 
     card.addEventListener('click', function () {
+      selectedBoard = b.id;
+      renderBoards();
+    });
+    card.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
       selectedBoard = b.id;
       renderBoards();
     });
