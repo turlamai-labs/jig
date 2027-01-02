@@ -23,6 +23,7 @@
 
 (provide serial-ports
          current-port-list
+         port-command
          serial-capture
          serial-summary)
 
@@ -30,8 +31,11 @@
 
 ;; A bare name is not enough: Racket's subprocess does not search PATH here, so
 ;; the reader is found once by its absolute path and every call uses that.
+(define (reader-for os)
+  (find-executable-path (if (eq? os 'windows) "powershell.exe" "sh")))
+
 (define (reader-program)
-  (find-executable-path (if (eq? (system-type) 'windows) "powershell.exe" "sh")))
+  (reader-for (system-type)))
 
 ;; ---- which ports this computer has ------------------------------------------
 
@@ -71,10 +75,10 @@
 ;; A port is read by a child process, so a wedged driver can always be killed:
 ;; the Windows script drains whatever arrived and prints it; on Unix `stty`
 ;; sets the line parameters and `cat` reads until the read timeout goes quiet.
-(define (port-command port baud seconds)
-  (define sh (reader-program))
+(define (port-command port baud seconds [os (system-type)])
+  (define sh (reader-for os))
   (unless sh (raise-jig-error 'err-serial-open-failed "no serial reader on this computer"))
-  (case (system-type)
+  (case os
     [(windows)
      (list (path->string sh) "-NoProfile" "-NonInteractive" "-Command"
            (format (string-append "$ErrorActionPreference='Stop';"
@@ -91,7 +95,7 @@
     [else
      (list (path->string sh) "-c"
            (format "stty -F ~a ~a raw -echo min 0 time ~a 2>/dev/null; cat ~a"
-                   port baud (min 250 (max 1 (* 10 seconds)))))]))
+                   port baud (min 250 (max 1 (* 10 seconds))) port))]))
 
 (define (read-port port baud seconds)
   (unless (member port ((current-port-list)))

@@ -187,6 +187,16 @@
   (check-equal? (error-code "serial_tail" (hash "port" "COM99"))
                 "err-serial-no-port"))
 
+;; Both platform readers build a command with every hole filled: a format
+;; string that promises more arguments than it gets must fail here, on whichever
+;; computer runs the tests, not on the bench of the other platform.
+(for ([os (in-list '(windows unix))]
+      #:when (find-executable-path (if (eq? os 'windows) "powershell.exe" "sh")))
+  (define cmd (port-command "COM7" 115200 1 os))
+  (check-true (and (list? cmd) (> (length cmd) 1)) (format "~a reader" os))
+  (check-false (string-contains? (string-join (map (lambda (x) (format "~a" x)) cmd) " ") "~a")
+               (format "~a reader leaves no hole" os)))
+
 ;; A board carries its own port, so reading the console of the board you are
 ;; working on does not mean typing the port again -- and a board with no port
 ;; says that instead of opening nothing and calling it quiet.
