@@ -559,6 +559,20 @@ pre.json {
   font-size: 10px;
 }
 
+/* The strip answers "what did it just say" in one clipped line: the target's
+   words in mono, the arrival time quiet beside them. */
+.strip-tail {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--fg);
+  max-width: 52ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-left: 1px solid var(--border-strong);
+  padding-left: 10px;
+}
+
 /* Export: the button writes the file, the path beside it says where, so the
    thing that just left the tool is never a mystery. */
 .export-row {

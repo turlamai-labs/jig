@@ -24,7 +24,8 @@ semver.
   action, so a boot log joins the archive instead of living in a scrollback:
   the timeline row says how many lines arrived, how many bytes, and what the
   target said last. The window opens that capture as lines with their arrival
-  times rather than as stored JSON, and the specimen shows it.
+  times rather than as stored JSON, the target strip prints the last line the
+  run captured with the time it arrived, and the specimen shows the reading.
 
 - **The design has a specimen to argue against.** `design/prototype/bench.html`
   holds the window at its real size with fixed sample data — a held AM261
