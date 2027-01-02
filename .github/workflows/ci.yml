@@ -54,7 +54,7 @@ jobs:
         run: bash scripts/check-release-version.sh
 
       - name: Engine, agent-face and updater tests
-        run: raco test tests/engine.rkt tests/operations-test.rkt main.rkt shared/engine/main.rkt shared/engine/updater-test.rkt tests/thrift-test.rkt
+        run: raco test tests/engine.rkt tests/operations-test.rkt tests/store-test.rkt main.rkt shared/engine/main.rkt shared/engine/updater-test.rkt tests/thrift-test.rkt
 
       - name: Schema check (zero breaking)
         run: raco glaze schema check --json

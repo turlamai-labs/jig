@@ -19,6 +19,7 @@
          "board.rkt"
          "ccs.rkt"
          "errors.rkt"
+         "store.rkt"
          "verdict.rkt")
 
 (provide sessions-dir
@@ -66,7 +67,7 @@
   (when (equal? (hash-ref s 'status "open") "closed")
     (raise-jig-error 'session-closed (format "~a" (hash-ref s 'id))))
   (make-directory* (sessions-dir))
-  (display-to-file (hash-ref s 'id) (focus-path) #:exists 'replace)
+  (write-atomically (focus-path) (hash-ref s 'id))
   (hash-ref s 'id))
 
 (define (session-focus-clear!)
@@ -212,9 +213,7 @@
 (define (session-write! s)
   (define path (session-path (hash-ref s 'id)))
   (make-directory* (sessions-dir))
-  (display-to-file (string-join (session->lines s) "\n" #:after-last "\n")
-                   path
-                   #:exists 'replace))
+  (write-atomically path (string-join (session->lines s) "\n" #:after-last "\n")))
 
 ;; One action per line: the archive stays readable and a diff between two
 ;; sessions shows exactly which step changed. `bindings` stays on one line so
@@ -332,7 +331,7 @@
   (define path (build-path (evidence-dir) (format "~a.json" id)))
   (make-directory* (evidence-dir))
   (unless (file-exists? path)
-    (display-to-file text path #:exists 'replace))
+    (write-atomically path text))
   id)
 
 (define (session-append-action! id action)
