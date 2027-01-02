@@ -110,10 +110,18 @@
   color: inherit;
   font: inherit;
   width: 100%;
+  user-select: none;
 }
 
 .board:hover { border-color: var(--border-strong); }
 .board[aria-current="true"] { border-color: var(--accent); background: var(--bg-selected); }
+
+/* The card is a div pretending to be a button (it holds buttons of its own),
+   so it needs the ring the shared sheet only gives to real buttons. */
+.board:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
 
 .board-id {
   font-weight: 600;
@@ -347,6 +355,11 @@
   color: var(--accent);
   border-color: var(--accent);
   flex: none;
+  /* A chip that carries a sentence is not shouted: upper case belongs to the
+     one-word verdicts (ok, fail, unknown), not to "calls land here". */
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 11px;
 }
 
 /* `hidden` loses to the display above on its own, so it is stated here. */
