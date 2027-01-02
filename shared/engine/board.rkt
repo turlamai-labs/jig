@@ -12,7 +12,8 @@
          racket/path
          racket/string
          "ccs.rkt"
-         "errors.rkt")
+         "errors.rkt"
+         "store.rkt")
 
 (provide boards-path
          boards-read
@@ -97,7 +98,7 @@
      (for/list ([b (in-list (sort boards string<? #:key (lambda (b) (hash-ref b 'id ""))))])
        (format "  ~a" (form->line (board->form b))))
      (list ")")))
-  (display-to-file (string-join lines "\n" #:after-last "\n") path #:exists 'replace))
+  (write-atomically path (string-join lines "\n" #:after-last "\n")))
 
 ;; One form per line: readable, diffable, and `read` gives it back.
 (define (form->line form)

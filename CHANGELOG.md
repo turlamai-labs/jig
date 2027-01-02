@@ -27,6 +27,14 @@ semver.
   times rather than as stored JSON, the target strip prints the last line the
   run captured with the time it arrived, and the specimen shows the reading.
 
+- **The record lands whole or not at all.** Boards, runs, evidence and the focus
+  pointer are written to a temporary file beside the target and renamed over it,
+  so the window and the next agent never read half a board list or half a run.
+  The temporary is a hidden sibling, which keeps a leftover from a killed
+  process visible in the directory instead of mixed in with the archives; the
+  rename is retried briefly, because on Windows a reader holding the file makes
+  it fail for a moment.
+
 - **The design has a specimen to argue against.** `design/prototype/bench.html`
   holds the window at its real size with fixed sample data — a held AM261
   board, twelve actions, a scrub stopped inside the flash — and, below it, a
