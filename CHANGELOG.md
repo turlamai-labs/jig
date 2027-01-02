@@ -6,7 +6,15 @@ semver.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+- **The release pipeline builds what it says it builds.** Every job installs
+  the Racket it calls; the Windows job runs its bash steps under bash, so the
+  family glaze pin is no longer expanded to nothing (`${VAR}` is not
+  interpolation in PowerShell) and the build stops compiling against glaze
+  main; and the macOS bundle gets the `.icns` copied in, `CFBundleIconFile`
+  written and `com.turlamai.jig` as its identifier before it is re-sealed and
+  notarized, because the pinned glaze leaves all three to the app.
 
 ## [0.1.0] - 2027-01-02
 
