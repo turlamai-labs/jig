@@ -59,5 +59,6 @@ bash scripts/check-release-version.sh
 
 - 当前有效决策：https://github.com/turlamai-labs/jig/issues/1（2026-12-31 起，“厂商调试服务之上的操作层”定位作废，产品定义以 `docs/PRODUCT.md` 与 `docs/ADE.md` 为准）
 - 发版：`release.yml`，tag `v*` 触发；更新签名私钥在 secret `UPDATE_ED25519_PRIVATE_KEY_B64`，公钥嵌在 `shared/engine/updater.rkt`（key id `jig-2026-12`）；缺密钥或配对失败即拒绝发版。
+- 发版交叉坑（2027-01-02 首次发版踩过）：①五个作业都自带 `setup-racket`，每个 `raco` 前先装 Racket；②windows 作业整段是 bash 写法，必须 `defaults.run.shell: bash`——runner 默认 `pwsh`，`${GLAZE_PIN}` 在 PowerShell 不是插值，会静默变空串装到 glaze main（main 已没有 `managed-updater-start-check!`）；③pinned glaze 不会把 `.icns` 放进 `Contents/Resources`，也不会写 `CFBundleIconFile`（`PlistBuddy Set` 对模板里没有的键静默失败），bundle id 仍是 `io.glaze.Jig`，所以 macOS 作业自己补图标与 `com.turlamai.jig`，改完 plist **重新封签**再公证。
 - 发版前置门禁（首个 tag 前销）：三平台实装冒烟（图标 `assets/icon-512.png` 已有，`.ico`/`.icns` 由 `release.yml` 从它生成）。
 - 公共文档英文默认，中文路径 `*.zh-CN.md` 对等。
