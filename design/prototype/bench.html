@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Jig — bench specimen</title>
+
+<!-- The design board, not a second application. It links the stylesheet the
+     window itself uses (design/prototype/shared.css is the token truth copied
+     into public/, and public/bench.css is the layout the page really runs), and
+     holds fixed sample data so type, colour and density can be judged in a
+     browser without booting the WebView. If this page and the window ever
+     disagree, the window is right: this file has no logic to keep in step. -->
+<link rel="stylesheet" href="shared.css">
+<link rel="stylesheet" href="../../public/bench.css">
+
+<style>
+  /* The window is a 1440×900 viewport; the page holding it scrolls. */
+  body { display: block; height: auto; overflow: auto; }
+  .window {
+    width: 1440px;
+    height: 900px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-bottom: 1px solid var(--border);
+  }
+  .specimen {
+    width: 1440px;
+    padding: 28px 30px 70px;
+  }
+  .specimen h2 {
+    margin: 0 0 6px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .specimen h2:not(:first-child) { margin-top: 34px; }
+  .specimen p { margin: 0 0 14px; max-width: 78ch; color: var(--muted); }
+  .specimen .row, .specimen .chip, .specimen .badge, .specimen .replay { margin-bottom: 8px; }
+  .specimen .stack-line { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+
+<!-- ============================ the window ============================ -->
+<div class="window">
+
+<header class="topbar">
+  <span class="brand">Jig</span>
+  <span class="tagline">The bench for a live target — one archive per run, one verdict per action</span>
+  <span class="spacer"></span>
+  <span class="transport">engine ok</span>
+  <button class="quiet">Refresh</button>
+  <button class="quiet">About Jig…</button>
+  <button class="quiet theme-toggle" aria-label="Switch theme" title="Switch theme">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+  </button>
+</header>
+
+<div class="bench">
+
+  <aside class="panel boards" aria-label="Boards">
+    <div class="panel-head">
+      <span>Boards</span>
+      <span class="spacer"></span>
+      <span class="badge">1 of 3 held</span>
+    </div>
+    <div class="panel-body">
+      <div class="board-list">
+
+        <!-- A card holds buttons of its own, so it is a div wearing role=button,
+             exactly like the one the window builds. -->
+        <div class="board" role="button" tabindex="0" aria-current="true">
+          <div class="board-id"><span>LP-AM261 left bench</span></div>
+          <div class="board-facts">AM2612 · XDS110 · COM7 · ccs</div>
+          <div class="board-tail">
+            <span>held by claude-code</span>
+            <span>41 min of lease left</span>
+          </div>
+          <div class="board-acts"><button type="button">Release</button></div>
+        </div>
+
+        <div class="board" role="button" tabindex="0" aria-current="false">
+          <div class="board-id"><span>i.MX RT1060 bring-up</span></div>
+          <div class="board-facts">MIMXRT1062 · J-Link · iar</div>
+          <div class="board-tail"><span>last run ok</span></div>
+          <div class="board-acts"><button type="button">Remove</button></div>
+        </div>
+
+        <div class="board" role="button" tabindex="0" aria-current="false">
+          <div class="board-id"><span>STM32F4 dev kit</span></div>
+          <div class="board-facts">STM32F407 · ST-Link · COM9 · keil</div>
+          <div class="board-tail"></div>
+          <div class="board-acts"><button type="button">Remove</button></div>
+        </div>
+
+      </div>
+
+      <form class="stack">
+        <div class="field">
+          <label>Label</label>
+          <input spellcheck="false" autocomplete="off">
+        </div>
+        <div class="grid2">
+          <div class="field"><label>Target part</label><input placeholder="AM2612"></div>
+          <div class="field"><label>Probe</label><input placeholder="XDS110"></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label>Serial port</label><input></div>
+          <div class="field">
+            <label>Toolchain</label>
+            <select><option>ccs</option></select>
+          </div>
+        </div>
+        <div class="field"><label>Project folder</label><input></div>
+        <div class="actions"><button type="submit" class="primary">Add board</button></div>
+      </form>
+    </div>
+  </aside>
+
+  <main class="panel timeline" aria-label="Timeline">
+    <div class="panel-head timeline-head">
+      <div class="head-line">
+        <span>LP-AM261 left bench · 09:14:22</span>
+        <span class="badge">open — board held</span>
+        <span class="chip focus">live — toolchain calls land here</span>
+        <span class="spacer"></span>
+      </div>
+      <div class="head-line">
+        <select aria-label="Sessions"><option>s-2027-01-02T091422-3f1c</option></select>
+        <button type="button" class="primary">Open session</button>
+        <button type="button">Close session</button>
+      </div>
+      <div class="head-line">
+        <select aria-label="Compare with"><option>s-2027-01-01T164510-8bd2</option></select>
+        <button type="button">Compare</button>
+      </div>
+    </div>
+    <div class="panel-body timeline-body">
+      <div class="actbar">
+        <select aria-label="Operation"><option>ccs_read_memory</option></select>
+        <input placeholder='{"address":"0x60080000","bytes":64}' spellcheck="false" autocomplete="off">
+        <button type="button" class="primary">Run action</button>
+      </div>
+
+      <div class="replay">
+        <button type="button" class="link">Play</button>
+        <input type="range" min="0" max="64210" step="10" value="22100" aria-label="Replay"
+               title="Scrub the run by the time its actions took, not by the clock on the wall; playing runs four times faster, which is the idle gap it skips.">
+        <button type="button" class="link">End</button>
+        <span class="replay-clock">22.1 s / 1 m 4 s</span>
+      </div>
+
+      <ol class="timeline">
+
+        <li class="row ok" aria-expanded="false" data-n="1">
+          <div class="row-line">
+            <span class="row-time">09:14:31</span>
+            <span class="row-op">ccs_status</span>
+            <span class="chip ok">ok</span>
+            <span class="row-dur"><span class="row-track"><i style="width:6%"></i></span><span>3.2 s</span></span>
+            <span class="row-result">target AM2612, no breakpoints</span>
+          </div>
+        </li>
+
+        <li class="row ok" aria-expanded="false" data-n="2">
+          <div class="row-line">
+            <span class="row-time">09:14:35</span>
+            <span class="row-op">ccs_read_memory</span>
+            <span class="chip ok">ok</span>
+            <span class="row-dur"><span class="row-track"><i style="width:6%"></i></span><span>400 ms</span></span>
+            <span class="row-result">0x60080000: 5a 01 00 00</span>
+          </div>
+        </li>
+
+        <li class="row ok" aria-expanded="false" data-n="3">
+          <div class="row-line">
+            <span class="row-time">09:14:35</span>
+            <span class="row-op">ccs_read_memory</span>
+            <span class="chip ok">ok</span>
+            <span class="row-dur"><span class="row-track"><i style="width:6%"></i></span><span>350 ms</span></span>
+            <span class="row-result">0x60080004: 03 00 00 00</span>
+          </div>
+        </li>
+
+        <li class="row ok inflight" aria-expanded="true" data-n="4">
+          <div class="row-line">
+            <span class="row-time">09:14:36</span>
+            <span class="row-op">ccs_flash</span>
+            <span class="chip ok">ok</span>
+            <span class="row-dur"><span class="row-track"><i style="width:41%"></i></span><span>26.1 s</span></span>
+            <span class="row-result">268435456 bytes written, verify read back</span>
+          </div>
+          <div class="row-more">
+            <div>Same call from a shell: jig ccs_flash ccxml=… image=…</div>
+            <div>Evidence: <button type="button" class="link">9f2c1ab30d47</button></div>
+          </div>
+        </li>
+
+        <li class="row ok pending" aria-expanded="false" data-n="5">
+          <div class="row-line">
+            <span class="row-time">09:15:03</span>
+            <span class="row-op">ccs_status</span>
+            <span class="chip ok">ok</span>
+            <span class="row-dur"><span class="row-track"><i style="width:6%"></i></span><span>2.9 s</span></span>
+            <span class="row-result">target AM2612 running</span>
+          </div>
+        </li>
+
+        <li class="row ok pending" aria-expanded="false" data-n="6">
+          <div class="row-line">
+            <span class="row-time">09:15:06</span>
+            <span class="row-op">ccs_read_memory</span>
+            <span class="chip ok">ok</span>
+            <span class="row-dur"><span class="row-track"><i style="width:6%"></i></span><span>380 ms</span></span>
+            <span class="row-result">0x60080008: 1f 00 00 00</span>
+          </div>
+        </li>
+
+        <li class="row unknown pending" aria-expanded="false" data-n="7">
+          <div class="row-line">
+            <span class="row-time">09:15:19</span>
+            <span class="row-op">ccs_read_memory</span>
+            <span class="chip unknown">unknown</span>
+            <span class="row-dur"><span class="row-track"><i style="width:19%"></i></span><span>12.4 s</span></span>
+            <span class="row-result">the probe stopped answering</span>
+          </div>
+        </li>
+
+        <li class="row ok pending" aria-expanded="false" data-n="8">
+          <div class="row-line">
+            <span class="row-time">09:15:38</span>
+            <span class="row-op">ccs_status</span>
+            <span class="chip ok">ok</span>
+            <span class="row-dur"><span class="row-track"><i style="width:10%"></i></span><span>6.7 s</span></span>
+            <span class="row-result">target AM2612 halted at 0x0000f2a4</span>
+          </div>
+        </li>
+
+        <li class="row ok pending" aria-expanded="false" data-n="9">
+          <div class="row-line">
+            <span class="row-time">09:15:45</span>
+            <span class="row-op">ccs_read_memory</span>
+            <span class="chip ok">ok</span>
+            <span class="row-dur"><span class="row-track"><i style="width:6%"></i></span><span>420 ms</span></span>
+            <span class="row-result">0x6008000c: 00 00 00 00</span>
+          </div>
+        </li>
+
+        <li class="row fail pending" aria-expanded="false" data-n="10">
+          <div class="row-line">
+            <span class="row-time">09:15:47</span>
+            <span class="row-op">ccs_flash</span>
+            <span class="chip fail">fail</span>
+            <span class="row-dur"><span class="row-track"><i style="width:14%"></i></span><span>8.9 s</span></span>
+            <span class="row-result">the image is older than the one on the target</span>
+          </div>
+        </li>
+
+        <li class="row ok pending" aria-expanded="false" data-n="11">
+          <div class="row-line">
+            <span class="row-time">09:15:56</span>
+            <span class="row-op">ccs_read_memory</span>
+            <span class="chip ok">ok</span>
+            <span class="row-dur"><span class="row-track"><i style="width:6%"></i></span><span>360 ms</span></span>
+            <span class="row-result">0x60080010: 07 00 00 00</span>
+          </div>
+        </li>
+
+        <li class="row ok pending" aria-expanded="false" data-n="12">
+          <div class="row-line">
+            <span class="row-time">09:15:58</span>
+            <span class="row-op">ccs_status</span>
+            <span class="chip ok">ok</span>
+            <span class="row-dur"><span class="row-track"><i style="width:6%"></i></span><span>2.1 s</span></span>
+            <span class="row-result">target AM2612 running</span>
+          </div>
+        </li>
+
+      </ol>
+      <p class="note"></p>
+      <p class="note"></p>
+    </div>
+    <div class="target-strip">
+      <span>Target</span><b>LP-AM261 left bench</b>
+      <span>Target part</span><b>AM2612</b>
+      <span>Probe</span><b>XDS110</b>
+      <span>Serial port</span><b>COM7</b>
+      <span>toolchain</span><b>ccs</b>
+      <span class="empty">held by claude-code</span>
+    </div>
+  </main>
+
+  <aside class="panel agent" aria-label="Agent">
+    <div class="panel-head"><span>Agent</span></div>
+    <div class="panel-body agent-body">
+      <div class="field">
+        <label>Plan</label>
+        <textarea rows="3" readonly>Boot the second stage, read the FPGA status register, and flash the new image only if the register answers.</textarea>
+      </div>
+      <div class="field">
+        <label>Acceptance condition</label>
+        <textarea rows="2" readonly>the status register answers and the flash lands on the target</textarea>
+      </div>
+      <div class="verdict-line">
+        <span class="label">Decision</span><span class="chip ok">met</span><span class="meta">agent · 09:41:07</span>
+        <span class="conflict">closed met while 1 action(s) failed or stayed unknown</span>
+      </div>
+      <div class="head-line">
+        <span class="verdict-line"></span>
+        <button type="button">Sign off</button>
+      </div>
+      <div class="field">
+        <label>Conclusion</label>
+        <textarea rows="2"></textarea>
+      </div>
+      <div class="actions">
+        <input placeholder="1, 2" aria-label="Anchors">
+        <button type="button" class="primary">Record conclusion</button>
+      </div>
+      <div class="summary">
+        <span>ok <b>10</b></span><span>fail <b>1</b></span><span>unknown <b>1</b></span><span>12 × 1 m 4 s</span>
+      </div>
+      <ol class="notes">
+        <li>
+          <span class="meta">09:41:07 · agent</span>
+          <span>the flash landed on the second attempt; the first was refused because the image was older</span>
+          <span class="meta"># 4, 10</span>
+        </li>
+        <li>
+          <span class="meta">09:43:20 · person</span>
+          <span>the register reads the same after a power cycle, so the value is real and not stale RAM</span>
+          <span class="meta"># 7, 8</span>
+        </li>
+      </ol>
+      <div class="actions export-row">
+        <button type="button">Export run</button>
+        <span class="path"></span>
+        <span class="spacer"></span>
+        <button type="button" disabled>Remove run</button>
+      </div>
+    </div>
+  </aside>
+
+</div>
+
+<footer class="status">an action arrived</footer>
+</div>
+
+<!-- =========================== the states board ======================= -->
+<section class="specimen">
+
+  <h2>Verdicts — three states, no fourth</h2>
+  <p>A verdict is what the environment is willing to claim, not what the agent
+     hoped for. <code>unknown</code> is a first-class answer: a breakpoint the
+     vendor service accepted and then ran straight past lands here.</p>
+  <div class="stack-line">
+    <span class="chip ok">ok</span>
+    <span class="chip fail">fail</span>
+    <span class="chip unknown">unknown</span>
+  </div>
+
+  <h2>The focus chip — who takes a toolchain call right now</h2>
+  <p>Three states, because "no chip" used to read as "this run is quiet" when it
+     meant "this run is not the one being written into".</p>
+  <div class="stack-line">
+    <span class="chip focus">live — toolchain calls land here</span>
+    <span class="chip idle">idle — calls land in s-2027-01-02T091422-3f1c</span>
+    <span class="chip idle">idle — nothing is watching</span>
+  </div>
+
+  <h2>Run badges — the state of the archive</h2>
+  <p>Open means being written into and holding a board. Closed means it reads
+     and can be compared. Sealed means a second person made it final: it takes
+     no further action, note or close, and may only leave as a file.</p>
+  <div class="stack-line">
+    <span class="badge">open — board held</span>
+    <span class="badge quiet">closed — replay</span>
+    <span class="badge quiet">sealed — signed off</span>
+  </div>
+
+  <h2>Row states during a scrub</h2>
+  <p>The axis is the work the actions took, not the clock on the wall. What has
+     not started is dimmed; the action in flight is outlined. Only opacity is
+     touched, so the verdict colour survives the dimming.</p>
+  <ol class="timeline">
+    <li class="row ok"><div class="row-line">
+      <span class="row-time">09:15:06</span><span class="row-op">ccs_read_memory</span>
+      <span class="chip ok">ok</span>
+      <span class="row-dur"><span class="row-track"><i style="width:6%"></i></span><span>380 ms</span></span>
+      <span class="row-result">already happened</span>
+    </div></li>
+    <li class="row ok inflight"><div class="row-line">
+      <span class="row-time">09:14:36</span><span class="row-op">ccs_flash</span>
+      <span class="chip ok">ok</span>
+      <span class="row-dur"><span class="row-track"><i style="width:41%"></i></span><span>26.1 s</span></span>
+      <span class="row-result">in flight — the cursor is inside its 26.1 s</span>
+    </div></li>
+    <li class="row fail pending"><div class="row-line">
+      <span class="row-time">09:15:47</span><span class="row-op">ccs_flash</span>
+      <span class="chip fail">fail</span>
+      <span class="row-dur"><span class="row-track"><i style="width:14%"></i></span><span>8.9 s</span></span>
+      <span class="row-result">not started — reads dimmed, not hidden</span>
+    </div></li>
+  </ol>
+
+  <h2 id="capture">A capture, read as lines</h2>
+  <p>A UART capture is stored as JSON like every other answer, but it is read
+     as a log: the timestamp is a gutter, the target's own words are the record,
+     and the counts say how much of it this call brought back. What did not fit
+     is stated rather than silently dropped.</p>
+  <pre class="json" style="max-height:none">
+<span class="serial-head">COM7 · 6 lines, 214 bytes</span><span class="serial-line"><span class="serial-at">09:14:02</span>boot: am261x 1.2.0</span><span class="serial-line"><span class="serial-at">09:14:02</span>pll: locked at 400 MHz</span><span class="serial-line"><span class="serial-at">09:14:03</span>uart0: 115200 8n1</span><span class="serial-line"><span class="serial-at">09:14:04</span>g_phase=3 g_err=0</span><span class="serial-line"><span class="serial-at">09:14:04</span>ipc: ready</span><span class="serial-line"><span class="serial-at">09:14:05</span>awaiting host</span><span class="serial-head">34 earlier lines not kept</span></pre>
+
+  <h2>The two claims the window must never break</h2>
+  <p><b>A slow action looks slow</b> — its duration sits beside a track filled
+     by its share of the run, so the 26.1 s flash is a long bar before the number
+     is read. <b>A missing record is said out loud</b> — an operation that no run
+     took answers <code>archived: false</code>, and one whose write failed answers
+     <code>"lost"</code>; neither looks like a recorded action.</p>
+
+</section>
+
+</body>
+</html>

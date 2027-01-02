@@ -68,13 +68,22 @@
     [(list? v) (map symbol-keys v)]
     [else v]))
 
+;; A route body arrives as a jsexpr, whose object keys are symbols; the
+;; operation table names its parameters with strings. Re-key the top level so
+;; a page call means the same thing as the CLI call.
+(define (string-keys v)
+  (if (hash? v)
+      (for/hash ([(k x) (in-hash v)]) (values (format "~a" k) x))
+      v))
+
 ;; Run one operation of the table by name. An unknown name is a usage
 ;; error of the caller, so it answers the stable err-arg code instead of
 ;; raising through the route.
 (define (run-operation name params)
+  (define named (string-keys params))
   (define result
     (if (hash-has-key? (operation-table-operations jig-operations) name)
-        (call-operation jig-operations name params)
+        (call-operation jig-operations name named)
         (call-result #f (make-app-error "err-arg" (format "unknown operation: ~a" name) (hasheq)))))
   (if (call-result-ok? result)
       (hasheq 'ok #t 'result (symbol-keys (call-result-value result)))
