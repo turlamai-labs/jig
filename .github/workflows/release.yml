@@ -159,12 +159,46 @@ jobs:
             --icon dist/Jig.icns \
             --sign "$identity" \
             --out dist
-          test -f dist/Jig.app
-          # glaze copies the .icns into the bundle and points
-          # CFBundleIconFile at it; a missing icon is a release defect.
-          test -f dist/Jig.app/Contents/Resources/Jig.icns
-          /usr/libexec/PlistBuddy -c "Print :CFBundleIconFile" dist/Jig.app/Contents/Info.plist | grep -qx 'Jig.icns'
-          codesign --verify --deep --strict dist/Jig.app
+
+      - name: Assert bundle shape, then re-seal it
+        run: |
+          set -euo pipefail
+          ls -l dist
+          test -d dist/Jig.app || { echo "::error::glaze produced no app bundle"; exit 1; }
+          plist=dist/Jig.app/Contents/Info.plist
+          ls -l dist/Jig.app/Contents/Resources | head -20
+          test -f dist/Jig.app/Contents/Resources/Jig.icns \
+            || { echo "::error::the bundle carries no Jig.icns"; exit 1; }
+          # glaze copies the .icns into Resources but patches the plist with
+          # PlistBuddy "Set", which silently does nothing when the key is not
+          # already in its template -- so CFBundleIconFile was never written.
+          # It also hardcodes io.glaze.<name> as the bundle identifier, while
+          # the update feed, the MSI UpgradeCode and the DMG all promise
+          # com.turlamai.jig. Both belong to us, and both have to land before
+          # the seal, so the bundle is re-signed after the patch.
+          if [ "$MACOS_SIGNING_CONFIGURED" = true ]; then
+            identity="$MACOS_SIGN_IDENTITY"
+          else
+            identity="-"
+          fi
+          patched=no
+          have_icon="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$plist" 2>/dev/null || true)"
+          if [ "$have_icon" != 'Jig.icns' ]; then
+            /usr/libexec/PlistBuddy -c 'Add :CFBundleIconFile string Jig.icns' "$plist"
+            patched=yes
+          fi
+          have_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist" 2>/dev/null || true)"
+          if [ "$have_id" != 'com.turlamai.jig' ]; then
+            /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier com.turlamai.jig' "$plist"
+            patched=yes
+          fi
+          echo "icon=$have_icon id=$have_id patched=$patched"
+          if [ "$patched" = yes ]; then
+            codesign --force --deep --timestamp --options runtime --sign "$identity" dist/Jig.app
+          fi
+          codesign --verify --deep --strict --verbose=2 dist/Jig.app
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$plist")" = 'Jig.icns' ]
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = 'com.turlamai.jig' ]
 
       - name: Notarize + staple the .app
         if: env.MACOS_SIGNING_CONFIGURED == 'true'
@@ -240,6 +274,13 @@ jobs:
     name: Windows package (x64)
     needs: validate
     runs-on: windows-latest
+    # Every step below is written for bash. The runner's default shell is
+    # pwsh, where "${GLAZE_PIN}" is not interpolation at all — it expanded to
+    # nothing, so the pin was silently dropped and the build compiled against
+    # glaze main instead of the pinned commit.
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - name: Resolve version
