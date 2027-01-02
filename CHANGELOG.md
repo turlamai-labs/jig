@@ -8,6 +8,216 @@ semver.
 
 ### Added
 
+- **The serial line is part of the record.** `serial_tail` reads what the target
+  printed on its UART — from a live port (`port`, `baud`, read for `seconds`
+  through the platform's own reader, in a child process so a wedged driver can
+  be killed) or from a capture file a terminal is already writing (`path`, with
+  `since` continuing from the byte offset the previous answer returned). The
+  answer carries the lines, their bytes, the source and, for a file, the offset
+  to continue from; a port that opened and stayed quiet is `unknown`
+  (`serial.quiet`), not a failure, and a port this computer does not have is
+  named as such instead of being tried. `serial_ports` answers which ports exist
+  before one is named, and `serial_tail board=<id>` uses the port that board
+  records, so reading the console of the board in hand does not mean typing the
+  port again; a board that names no port says so instead of opening nothing.
+  While a run is focused the capture lands in it as an
+  action, so a boot log joins the archive instead of living in a scrollback:
+  the timeline row says how many lines arrived, how many bytes, and what the
+  target said last. The window opens that capture as lines with their arrival
+  times rather than as stored JSON, and the specimen shows it.
+
+- **The design has a specimen to argue against.** `design/prototype/bench.html`
+  holds the window at its real size with fixed sample data — a held AM261
+  board, twelve actions, a scrub stopped inside the flash — and, below it, a
+  board of the states that are easy to get wrong: the three verdict chips, the
+  three focus chips, the three run badges, a row already happened / in flight /
+  not started, and the two claims the surface must never break. It links the
+  stylesheets the window itself uses and has no logic of its own, so it is a
+  picture of the product rather than a second implementation of it.
+
+- **A run can be walked by the time it took.** The timeline gains a scrub over
+  the sum of the actions' durations — the work, not the wall clock, so the idle
+  gaps between a flash and the next read are skipped instead of watched.
+  Scrubbing dims the actions that have not started and outlines the one in
+  flight, with `elapsed / total` beside it; `Play` walks the run at four times
+  and `End` returns to the whole archive. The bar appears only when there is
+  real time in the run (half a second of work), so a run of milliseconds is
+  still read as a list rather than scrubbed as a film.
+  `tests/bench-test.rkt` also holds a forty-action morning (161 assertions):
+  the window asks for the tail of the list, so the summary counts all forty and
+  a tail of ten is numbered 31 to 40.
+
+- **The window keeps up with the run it is showing.** The bench redraws the
+  selected run every three seconds while it is still being written into —
+  whether the actions come from `session_act` run anywhere or from toolchain
+  calls made straight at the operations while the run is focused — and keeps
+  watching a closed run until someone signs it, because the reviewer may be at
+  another desk. It redraws only when something actually changed: the
+  comparison is a signature over status, decision, seal and the summary counts,
+  not over the rows on screen, so a run longer than the fifty rows the window
+  asks for is still seen to grow. The scroll stays where the person left it
+  unless they were at the last row (then it follows the new row), and a row
+  they opened stays open.
+
+- **A stray run can be taken back.** `session_remove` deletes one archive
+  file, under the same two rules the rest of the archive has: an open run is
+  being written into (`session.open`) and a signed run is final
+  (`session.sealed`, export it instead). Evidence stays — it is content
+  addressed, and another run may cite it. The window gains a `Remove run`
+  button beside `Export run`, enabled only for a closed unsigned run, behind a
+  dialog that says what is deleted and what is kept.
+
+- **The run leaves the tool.** `session_export` writes one archived run as a
+  Markdown file — target, plan, acceptance condition, decision, sign-off, every
+  action with its verdict, reason, duration and evidence ids, the conclusions
+  with their anchors, and the commands to replay it — so it can be attached to
+  a ticket or mailed to someone who does not run Jig. `path` defaults to
+  `exports/<session>.md` under the data root; the file is written UTF-8
+  whatever the console is. A sealed run exports like any other: the seal stops
+  edits, not copies. The window gains an `Export run` button in the Agent
+  column that names the file it wrote.
+
+- **A duration bar per action.** Each timeline row carries a small track whose
+  fill is the action's share of the run, so an eighteen second flash and a one
+  millisecond read read as what they are before the number is read. The number
+  beside it stays exact.
+
+- **A second person makes the run final.** `session_sign` takes a closed run,
+  the signer's name, a note and `answer` (`agreed` or `disputed`); either
+  answer writes `signed`, `signedBy`, `signedAnswer` and `signedNote` and
+  **seals** the archive: from then on `session_act`, `session_note`,
+  `session_close` and a second `session_sign` are refused with
+  `session.sealed`. An open run is refused with `session.open`, and the person
+  who closed the run cannot sign it (`session.self-signed`) — the runner
+  judges, someone else makes it final. The window gains a sign-off button on a
+  closed run, a dialog that says what signing freezes, a signed line under the
+  judgement, and a `sealed — signed off` badge.
+
+- **A diff lines up by what the action was.** `session_diff` pairs the two runs
+  with a longest common subsequence over the operation names instead of by
+  index, so one inserted step no longer pushes every later row into `changed`:
+  the inserted row is `added`, the rows after it stay `same`. Paired rows whose
+  verdict, reason or message differ are still `changed`, and unpaired leftovers
+  keep their own run's number.
+
+- **A toolchain call lands in the run, without a second call.** A run is
+  focused when it opens (`_focus` in the sessions directory, set again by
+  `session_act`, moved or cleared by `session_focus`). Every recorded
+  operation — `ccs_build`, `ccs_flash`, `iar_build`, `jlink_flash`, the
+  memory reads — appends itself to the focused run with its verdict, its
+  reason key, its duration and its evidence, and the answer gains an
+  `archived` field naming the row (`session`, `n`, `verdict`, `reason`).
+  An agent that calls the toolchain the way it already does therefore
+  leaves a run behind, instead of a session bookkeeping step it has to
+  remember. A call that fails is archived too, and a call that ran out of
+  time is `unknown` rather than `fail` (`verdict-of-error-code`). Closing a
+  run clears the pointer, so a closed run never takes a later action.
+  `session_show` and `session_list` say which run is focused, the window
+  prints `live — toolchain calls land here` on it, and polls every five
+  seconds so the human watches an agent's actions arrive.
+
+- **A run is judged, not bookmarked.** `session_open` takes an
+  `acceptance` condition beside the plan; `session_close` takes
+  `decision` (met, not-met, undecided) and `author`. A run that declared
+  an acceptance condition cannot be closed without answering it — the
+  close fails with `session.decision-unstated` instead of silently
+  stamping the file. Closing a run met while an action failed or stayed
+  unknown is allowed and answers `conflict: true`, which the window prints
+  in the warning colour. The archive gains `acceptance`, `decision` and
+  `closedBy` fields; `session_show` returns them, and the close dialog
+  asks the judgement rather than offering a bare button.
+
+- **Two runs on one line each.** `session_diff` names every row instead of
+  flagging a boolean: `same`, `changed` (operation, verdict, reason or
+  message differ), `added` (only in the second run) and `removed` (only in
+  the first), each carrying both sides' verdicts, durations and evidence
+  ids. The window's header offers the previous run of the same board, and
+  comparing shows the two runs aligned, `same` rows at lower contrast.
+
+- **The bench, as code (2026-12-31).** The three objects the new definition
+  rests on now exist in the engine and the window: `shared/engine/verdict.rkt`
+  (ok / fail / unknown, a closed set of reason keys such as `tool.missing`,
+  and the `next` sentence that says what would settle an unknown),
+  `shared/engine/board.rkt` (boards.sexp, one holder at a time, a lease that
+  expires instead of blocking forever, the last run that touched the board),
+  and `shared/engine/session.rkt` (one line per action in
+  `sessions/<id>.sexp`, evidence stored by content, notes with anchors, a
+  diff between two runs). Fourteen operations join the table, so the CLI,
+  the MCP server and the window all reach them: `board_list`,
+  `board_add`, `board_note`, `board_acquire`, `board_release`,
+  `board_remove`, `session_open`, `session_list`, `session_show`,
+  `session_act`, `session_note`, `session_close`, `session_diff`,
+  `evidence_show`. `session_act` runs any operation of the table inside a
+  run and records the verdict instead of raising, which is what makes a
+  failed flash an archived fact rather than a lost error. `tests/bench-test.rkt`
+  (161 assertions) and a new verify gate cover the loop add board → open run
+  → three actions with opposite verdicts (one made straight at the operation
+  table while the run is focused) → anchored note → judged close → second
+  person's sign-off sealing it → read back → diff a second run.
+
+- **Three-column surface** (`public/index.html`, `public/bench.css`,
+  `public/app.js`): boards, the timeline of one run, and the agent's column,
+  rebuilt to the taste rules in `design/DESIGN.md`. Every state the window
+  shows comes from `api/op`; a row carries time, operation, verdict chip,
+  duration and the result sentence, and opens to show the stable reason,
+  what would settle it, the evidence ids and the equivalent `jig … --flag`
+  call. A closed run reads back with no board attached. The old
+  per-toolchain panel and its string table are gone.
+
+### Changed
+
+- **Four source files lost the marks of an earlier rewrite.** `board.rkt`,
+  `ops.rkt`, `tests/bench-test.rkt` and `verify.rkt` each began with a UTF-8
+  byte-order mark, and five em dashes in their comments had been mangled into
+  two characters of another encoding by a tool that read them as bytes. The
+  BOMs are gone and the dashes read as punctuation again.
+
+- **A board card is no longer a button inside a button.** Each card carries its
+  own `Release` or `Remove` button, and interactive elements do not nest; the
+  card is now a div wearing `role="button"`, `tabindex="0"` and the Enter/Space
+  keys, so it is still reachable from the keyboard and still reads as a button.
+  The browser had been closing the card early and heaping the rest of the
+  boards panel on top of it, which only showed when the markup was written by
+  hand in the design specimen.
+
+- **The focus chip is a sentence, not a headline.** `live — toolchain calls
+  land here` was set in the shared chip's uppercase, which turned a one-line
+  statement into shouting. The chip now keeps its own case and size.
+
+- **A toolchain call with no run watching says so.** A recordable operation
+  now answers `archived` in every case: the row itself (`session`, `n`,
+  `verdict`, `reason`) when a focused run took it, `false` when no run was
+  focused, and `"lost"` when a run was watching but the write failed. Before,
+  the field was simply absent when nothing watched, so an agent could not tell
+  a recorded flash from one that left no trace at all. The window's header chip
+  tells the same truth for the human: an open run that is not the focused one
+  now shows `idle — calls land in <run>` (or `idle — nothing is watching`)
+  instead of no chip at all, which read as "this run is being written into".
+
+- **A status answer reads as a sentence, not a log path.** `ccs_status` rows
+  said `log #f` in the result column; they now say `IDE service up on port
+  12345` or `IDE service not running`, and the log path is only used when it
+  is a path.
+
+- `run-operation` re-keys a route body to string keys before validating it,
+  so a page call means the same thing as the CLI call (a JSON object carries
+  symbol keys, the operation table names its parameters with strings; before
+  this, `session_list` from the window failed with `invalid-args` while the
+  same call on the command line worked).
+
+- **Product definition reset (2026-12-31).** Jig is no longer described
+  as an operation layer over vendor debug services; it is the environment
+  layer of an embedded ADE, built on three first-class objects — board,
+  session, evidence — with a three-state `verdict` and a stable `reason`
+  contract on every action. `docs/PRODUCT.md` rewritten, `docs/ADE.md`
+  added (the failure modes that retired the old framing, measured on this
+  bench), `design/DESIGN.md` now carries the surface taste and the
+  three-column layout, `AGENTS.md` invariants follow. Code migration is
+  tracked in the issues that this change opened; the operation table still
+  exposes the old vendor verbs until the bench slice lands.
+
+### Added
+
 - **CCS run control** (`shared/engine/ccs.rkt`, `shared/engine/ops.rkt`):
   the remaining debug-service verbs behind one table — `ccs_resume`
   (returns when the target halts again), `ccs_pause`, `ccs_step`
