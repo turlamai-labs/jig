@@ -88,6 +88,8 @@
    'bench-command "Same call from a shell"
    'bench-serial-head "~a · ~a line(s), ~a byte(s)"
    'bench-serial-dropped "~a earlier line(s) not kept"
+   'bench-strip-tail "last on the line: “~a” ~a"
+   'bench-strip-tail-title "Read from ~a"
 
    ;; ---- target strip ----
    'bench-target "Target"

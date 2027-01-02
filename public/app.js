@@ -613,7 +613,35 @@ function renderSession() {
   renderSignLine();
   renderFocusChip(s, open);
   renderTargetStrip();
+  refreshStripSerial();
   renderReplay();
+}
+
+// The strip says what the target last said on the line, because that is the
+// question a person at the bench asks before anything else. It is one fetch per
+// session load, from the last capture the run holds -- not a live read.
+var STRIP_SERIAL = null;
+
+function refreshStripSerial() {
+  STRIP_SERIAL = null;
+  if (!CURRENT || !CURRENT.actions) return;
+  var last = null;
+  CURRENT.actions.forEach(function (a) {
+    if (a.op === 'serial_tail' && a.evidence && a.evidence.length) last = a;
+  });
+  if (!last) return;
+  op('evidence_show', { id: last.evidence[0] }).then(function (r) {
+    var p = null;
+    try { p = JSON.parse(r.payload || ''); } catch (e) { p = null; }
+    if (!p || p.kind !== 'serial') return;
+    var lines = p.lines || [];
+    var tail = lines.length ? lines[lines.length - 1] : null;
+    var at = (tail && tail.at) || '';
+    // A strip says when on the clock, not which day the capture happened.
+    if (at.length > 8) at = at.slice(-8);
+    STRIP_SERIAL = { source: p.source || '', text: (tail && tail.text) || '', at: at };
+    renderTargetStrip();
+  }).catch(function () {});
 }
 
 // What a toolchain call an agent makes right now would land in. A live run says
@@ -890,6 +918,11 @@ function renderTargetStrip() {
   });
   strip.appendChild(text('span', 'empty',
     board.state === 'held' ? fmt('bench-board-held', board.holder || '?') : t('bench-board-free')));
+  if (STRIP_SERIAL && STRIP_SERIAL.text) {
+    strip.appendChild(text('span', 'strip-tail',
+      fmt('bench-strip-tail', STRIP_SERIAL.text, STRIP_SERIAL.at)));
+    strip.lastChild.title = fmt('bench-strip-tail-title', STRIP_SERIAL.source);
+  }
 }
 
 // ---- evidence --------------------------------------------------------------

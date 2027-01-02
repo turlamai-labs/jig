@@ -261,9 +261,15 @@ measurements stand as history for the window that shipped them.
   the read. What arrived is one row on the timeline — how many lines, how many
   bytes, the last thing the target said — so the log from the boot that just
   failed sits beside the flash that preceded it and is read next.
+- **The strip answers "what did it just say".** Behind the board's own facts,
+  the target strip prints the last line the run captured and the time it
+  arrived, read from that capture's evidence rather than by opening the port
+  again. One fetch per session load, not a live tail: the strip is where a
+  glance lands, and a glance must not cost a driver call. Two lines of strip
+  when the target has spoken, and nothing when it has not.
 
 ## Still open
 
-- The live target strip: it reads the engine, but no probe has been attached
-  to it on a bench of this machine yet.
+- The strip's memory and program-counter fields still have no probe behind them
+  on this machine: the serial line is real, the register half is not attached.
 
