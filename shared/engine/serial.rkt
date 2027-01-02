@@ -22,6 +22,7 @@
          "process.rkt")
 
 (provide serial-ports
+         current-port-list
          serial-capture
          serial-summary)
 
@@ -60,6 +61,11 @@
          (path->string p))]))
   (sort (remove-duplicates names) string<?))
 
+;; Which ports exist is the platform's answer; the tests and tools replace it,
+;; the same way they replace the process runner, so a machine with no target can
+;; still exercise the port path without pretending a port is there.
+(define current-port-list (make-parameter serial-ports))
+
 ;; ---- reading a live port ------------------------------------------------------
 
 ;; A port is read by a child process, so a wedged driver can always be killed:
@@ -88,7 +94,7 @@
                    port baud (min 250 (max 1 (* 10 seconds)))))]))
 
 (define (read-port port baud seconds)
-  (unless (member port (serial-ports))
+  (unless (member port ((current-port-list)))
     (raise-jig-error 'err-serial-no-port port))
   (define r ((current-run-process) (port-command port baud seconds) (+ seconds 10)))
   (define text (hash-ref r 'stdout))

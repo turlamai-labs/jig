@@ -115,7 +115,9 @@ together with the offset the next call continues from. A port that opened and
 said nothing is `unknown` (`serial.quiet`), not a failure: silence from a
 running target is a fact about the target. While a run is focused the capture
 lands in it as an action, which is what makes a boot log part of the record
-instead of a scrollback.
+instead of a scrollback. A board carries its own port, so `board=<id>` reads the
+console of the board you are already working on; the window shows that capture
+as lines with their arrival times, not as the JSON it is stored in.
 
 
 ## 4. The contract

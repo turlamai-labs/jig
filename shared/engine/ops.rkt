@@ -152,12 +152,25 @@
   (let ([value (opt input key #f)])
     (and (string? value) (non-empty-string? value) value)))
 
-;; A port, or a file a terminal is writing; never both. The answer is the bytes
-;; that arrived, and where the next capture continues from.
+;; A port, a file a terminal is writing, or a board that names its own port;
+;; the answer is the bytes that arrived, and where the next capture continues.
 (define (handler/serial-tail input)
   (run (lambda ()
-         (serial-capture #:port (maybe-string input "port")
-                         #:path (maybe-string input "path")
+         (define board-id (maybe-string input "board"))
+         (define board (and board-id
+                            (or (board-find board-id)
+                                (raise-jig-error 'board-unknown board-id))))
+         (define board-port (and board (hash-ref board 'serial "")))
+         (define port (or (maybe-string input "port") board-port))
+         (define path (maybe-string input "path"))
+         ;; A board that names no port cannot stand in for one; saying so is
+         ;; better than opening nothing and calling it quiet.
+         (when (and board (not (maybe-string input "port")) (not path)
+                    (not (and (string? board-port) (non-empty-string? board-port))))
+           (raise-jig-error 'err-arg
+                            (format "board ~a names no serial port; give port or path" board-id)))
+         (serial-capture #:port port
+                         #:path path
                          #:baud (opt input "baud" 115200)
                          #:seconds (opt input "seconds" 2)
                          #:since (opt input "since" 0)
@@ -165,7 +178,7 @@
 
 (define (handler/serial-ports input)
   (run (lambda ()
-         (define ports (serial-ports))
+         (define ports ((current-port-list)))
          (hash 'ports ports
                'reader (if (eq? (system-type) 'windows) "powershell" "stty")
                'none (if (null? ports)
@@ -805,10 +818,10 @@
     (op 'serial_ports '()
         "The serial ports this computer has (COM7, /dev/ttyUSB0). A board names its own port; this answers which ports exist before you name one, and says so when there are none."
         'read handler/serial-ports)
-    (op 'serial_tail (list (option 'port String) (option 'path String)
+    (op 'serial_tail (list (option 'port String) (option 'path String) (option 'board String)
                            (option 'baud Int64) (option 'seconds Int64)
                            (option 'since Int64) (option 'lines Int64))
-        "Read what a target said on its UART. Give port (a live port, read for seconds at baud, 2 s at 115200 by default) or path (a capture file a terminal is writing; since is the byte offset that call's next field returned last time, so each call reads only what arrived). Answers the lines with their bytes, the port or file they came from and, for a file, the offset to continue from; an opened port that stayed quiet is `unknown` (serial.quiet), not a failure. While a run is focused the capture lands in it as an action, which is what makes a boot log part of the record instead of a scrollback."
+        "Read what a target said on its UART. Give port (a live port, read for seconds at baud, 2 s at 115200 by default), path (a capture file a terminal is writing; since is the byte offset that call's next field returned last time, so each call reads only what arrived) or board (the port that board records). Answers the lines with their bytes, the port or file they came from and, for a file, the offset to continue from; an opened port that stayed quiet is `unknown` (serial.quiet), not a failure. While a run is focused the capture lands in it as an action, which is what makes a boot log part of the record instead of a scrollback."
         'read handler/serial-tail)
     (op 'ccs_status '()
         "State of Code Composer Studio on this computer: install root, whether the headless build and flash loaders exist, whether the IDE debug service is running (and its port), and where the IDE log is. Debug operations need the service; build and flash do not."

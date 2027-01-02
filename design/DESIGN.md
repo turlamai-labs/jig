@@ -149,6 +149,18 @@ is `unknown`, never a failure.
 
 The gates of the bench round above still pass on the same machine.
 
+The second half of the round was the surface: a capture opens as lines, with the
+arrival time as a gutter and the counts as context, because a boot log read as
+JSON is a payload rather than a record. A board also names its own port, so
+`serial_tail board=<id>` reads the console of the board in hand — the port is a
+property of the bench, not something to retype. The specimen carries a block for
+it so the reading can be argued against without a target attached.
+
+| Gate | Result |
+| --- | --- |
+| i18n-aligned (two new strings, both languages) | pass |
+| capture (the specimen's new block, read at 1200 px) | pass |
+
 ### Workbench, one panel per toolchain (2026-12-24, retired 2026-12-31)
 
 Superseded: a panel per vendor is a table of verbs, not a bench. The
@@ -207,6 +219,15 @@ measurements stand as history for the window that shipped them.
   into cannot vanish under the agent, and a signed run leaves this machine
   only as an export. That is the whole lifecycle of an archive: it exists, it
   is judged, it is signed, and then it is either handed over or deleted.
+- **A capture is read as lines, not as the JSON it was stored in.** The bytes
+  are stored payloads like every other answer, but a boot log is read line by
+  line, with the arrival time in a gutter and the dropped count stated. The
+  evidence dialog decides by what the payload is, not by which operation made
+  it, so the rule holds for any future channel that answers in lines.
+- **The port belongs to the board, not to the command.** `serial_tail board=`
+  reads the UART that board records; naming the port again would be asking the
+  person at the bench to repeat what the bench already knows. A board that
+  names no port says so, rather than opening nothing and calling it quiet.
 - **The window follows the run it is showing.** Three seconds, no refresh
   button to press: while a run is being written into, and after it closes
   until someone signs it. A redraw keeps the scroll where the person left it

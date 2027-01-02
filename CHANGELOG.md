@@ -17,10 +17,14 @@ semver.
   to continue from; a port that opened and stayed quiet is `unknown`
   (`serial.quiet`), not a failure, and a port this computer does not have is
   named as such instead of being tried. `serial_ports` answers which ports exist
-  before one is named. While a run is focused the capture lands in it as an
+  before one is named, and `serial_tail board=<id>` uses the port that board
+  records, so reading the console of the board in hand does not mean typing the
+  port again; a board that names no port says so instead of opening nothing.
+  While a run is focused the capture lands in it as an
   action, so a boot log joins the archive instead of living in a scrollback:
   the timeline row says how many lines arrived, how many bytes, and what the
-  target said last.
+  target said last. The window opens that capture as lines with their arrival
+  times rather than as stored JSON, and the specimen shows it.
 
 - **The design has a specimen to argue against.** `design/prototype/bench.html`
   holds the window at its real size with fixed sample data — a held AM261

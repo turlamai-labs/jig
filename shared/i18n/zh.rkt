@@ -85,6 +85,8 @@
    'bench-evidence "证据"
    'bench-evidence-title "证据 ~a"
    'bench-command "命令行里等价的一次调用"
+   'bench-serial-head "~a · ~a 行，~a 字节"
+   'bench-serial-dropped "更早的 ~a 行未保留"
 
    ;; ---- 目标条 ----
    'bench-target "目标"

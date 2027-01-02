@@ -86,6 +86,8 @@
    'bench-evidence "Evidence"
    'bench-evidence-title "Evidence ~a"
    'bench-command "Same call from a shell"
+   'bench-serial-head "~a · ~a line(s), ~a byte(s)"
+   'bench-serial-dropped "~a earlier line(s) not kept"
 
    ;; ---- target strip ----
    'bench-target "Target"

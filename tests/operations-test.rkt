@@ -14,7 +14,10 @@
          racket/file
          racket/port
          racket/string
+         "../shared/engine/board.rkt"
+         "../shared/engine/ccs.rkt"
          "../shared/engine/history.rkt"
+         "../shared/engine/serial.rkt"
          "../shared/engine/iar-cspy.rkt"
          "../shared/engine/iar.rkt"
          "../shared/engine/ops.rkt"
@@ -174,7 +177,7 @@
       (hash 'exit 0 'stdout "COM7\r\n" 'stderr "" 'seconds 0.0 'timed-out? #f)
       (hash 'exit 0 'stdout "hello from the target\r\n" 'stderr "" 'seconds 0.0 'timed-out? #f)))
 
-(parameterize ([current-run-process fake-reader])
+(parameterize ([current-run-process fake-reader] [current-port-list (lambda () '("COM7"))])
   (define ports (ok-value "serial_ports" (hash)))
   (check-equal? (hash-ref ports "ports") '("COM7"))
   (check-equal? (hash-ref ports "none") "")
@@ -183,6 +186,21 @@
   ;; A port that is not on this computer is named as such, not tried.
   (check-equal? (error-code "serial_tail" (hash "port" "COM99"))
                 "err-serial-no-port"))
+
+;; A board carries its own port, so reading the console of the board you are
+;; working on does not mean typing the port again -- and a board with no port
+;; says that instead of opening nothing and calling it quiet.
+(define board-data (make-temporary-directory "jig-serial-board-~a"))
+(parameterize ([current-data-dir board-data] [current-run-process fake-reader]
+               [current-port-list (lambda () '("COM7"))])
+  (define with-uart (board-add! (hash 'label "serial bench" 'serial "COM7")))
+  (define cap (ok-value "serial_tail" (hash "board" (hash-ref with-uart 'id "id") "seconds" 1)))
+  (check-equal? (hash-ref (car (hash-ref cap "lines")) "text") "hello from the target")
+  (define without-uart (board-add! (hash 'label "no uart")))
+  (check-equal? (error-code "serial_tail" (hash "board" (hash-ref without-uart 'id "id")))
+                "err-arg")
+  (check-equal? (error-code "serial_tail" (hash "board" "no-such-board"))
+                "board-unknown"))
 
 ;; ---- CLI --------------------------------------------------------------------
 
