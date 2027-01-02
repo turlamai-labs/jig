@@ -6,6 +6,16 @@ semver.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [0.1.0] - 2027-01-02
+
+The first release: the embedded ADE as an environment layer — a board, a run
+that records what happened, and the evidence behind every answer — with one
+operation table behind two agent faces (MCP and command line) and a window that
+reads the same record. It carries the whole history below, including the first
+slice that was never published.
+
 ### Added
 
 - **The serial line is part of the record.** `serial_tail` reads what the target
@@ -328,7 +338,10 @@ semver.
   service now answers (`ccs_sessions`, `ccs_state`); a failed handshake
   reports its cause next to the "enable AI support" hint.
 
-## [0.1.0] - 2026-12-24
+## [0.0.1] - 2026-12-24
+
+The first slice, kept as history: it was never published. Everything below was
+carried into 0.1.0, the first release.
 
 ### Added
 
